@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
@@ -12,14 +13,6 @@ const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = url && key ? createClient(url, key) : null;
 const HISTORY_KEY = 'word-smart-practice-history';
-
-const sample = [
-  { id: 'demo1', word: 'Abandon', book: 'Word Smart 1', section: 'Section 1', meaning: 'To leave behind; to give up completely.', example: 'They had to abandon the old plan.' },
-  { id: 'demo2', word: 'Abase', book: 'Word Smart 1', section: 'Section 1', meaning: 'To lower in rank, prestige, or esteem.', example: 'He refused to abase himself.' },
-  { id: 'demo3', word: 'Abash', book: 'Word Smart 1', section: 'Section 1', meaning: 'To make someone feel embarrassed.', example: 'The question did not abash her.' },
-  { id: 'demo4', word: 'Abate', book: 'Word Smart 1', section: 'Section 1', meaning: 'To become less intense or widespread.', example: 'The storm began to abate.' },
-  { id: 'demo5', word: 'Abbreviate', book: 'Word Smart 1', section: 'Section 1', meaning: 'To shorten a word or phrase.', example: 'January is often abbreviated to Jan.' }
-];
 
 function pickWord(text) {
   const cleaned = (text || '').replace(/[\r\n]+/g, ' ').replace(/[^A-Za-z'\-\s]/g, ' ');
@@ -112,7 +105,8 @@ function App() {
     setCustom(cs || []);
   }
 
-  const allCards = cards.length ? cards : sample;
+  // Sample words removed: only real Supabase flashcards are used.
+  const allCards = cards;
   const mastered = Object.values(progress).filter(x => x === 'mastered').length;
   const againCount = again.length;
   const unseen = Math.max(0, allCards.length - mastered - againCount);
