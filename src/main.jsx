@@ -33,6 +33,24 @@ function readHistory() {
   catch { return []; }
 }
 
+// Load available system voices. On Android, the voice list may arrive later.
+let availableVoices = [];
+
+function populateVoices() {
+  if (!('speechSynthesis' in window)) return;
+
+  try {
+    availableVoices = window.speechSynthesis.getVoices() || [];
+  } catch {
+    availableVoices = [];
+  }
+}
+
+if ('speechSynthesis' in window) {
+  window.speechSynthesis.onvoiceschanged = populateVoices;
+  populateVoices();
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -59,7 +77,6 @@ function App() {
   const [ocrStatus, setOcrStatus] = useState('');
 
   const touchStart = useRef(null);
-  const audioRef = useRef(null);
   const isAdmin = profile?.role === 'admin';
 
   useEffect(() => {
@@ -77,16 +94,6 @@ function App() {
       await loadData();
     })();
   }, [session]);
-
-  // Stop audio when the component is removed.
-  useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
-  }, []);
 
   async function loadData() {
     const { data: c } = await supabase.from('flashcards').select('*').order('created_at');
@@ -150,70 +157,12 @@ function App() {
     setFlipped(false);
   }
 
-  // Android: play pronunciation audio directly.
-  // Other devices: retain the original browser Text-to-Speech.
+  // Pronunciation: use native browser Text-to-Speech on Android and desktop.
+  // Refresh the voice list before speaking because Android may load voices late.
   function speak() {
     const word = String(current?.word || '').trim();
     if (!word) return;
 
-    // Stop any previously playing pronunciation.
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      audioRef.current = null;
-    }
-
-    const isAndroid = /Android/i.test(navigator.userAgent);
-
-    if (isAndroid) {
-      try {
-        const audioUrl =
-          'https://translate.google.com/translate_tts' +
-          '?ie=UTF-8' +
-          '&client=tw-ob' +
-          '&tl=en-US' +
-          '&q=' + encodeURIComponent(word);
-
-        const audio = new Audio(audioUrl);
-        audio.preload = 'auto';
-        audioRef.current = audio;
-
-        audio.onplaying = () => {
-          setMessage('');
-        };
-
-        audio.onended = () => {
-          if (audioRef.current === audio) {
-            audioRef.current = null;
-          }
-        };
-
-        audio.onerror = () => {
-          if (audioRef.current === audio) {
-            audioRef.current = null;
-          }
-          setMessage('অডিও চালানো যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা কর।');
-        };
-
-        const playPromise = audio.play();
-
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {
-            if (audioRef.current === audio) {
-              audioRef.current = null;
-            }
-            setMessage('অডিও চালানো যায়নি। আবার Listen Pronunciation চাপ দিয়ে চেষ্টা কর।');
-          });
-        }
-
-      } catch (error) {
-        setMessage('অডিও চালানো যায়নি: ' + (error?.message || 'Audio error'));
-      }
-
-      return;
-    }
-
-    // Original PC/browser TTS system.
     const synth = window.speechSynthesis;
 
     if (!synth || typeof window.SpeechSynthesisUtterance === 'undefined') {
@@ -224,21 +173,31 @@ function App() {
     try {
       synth.cancel();
 
-      const utterance = new window.SpeechSynthesisUtterance(word);
-      utterance.lang = 'en-US';
-      utterance.rate = 0.88;
-      utterance.pitch = 1;
+      if (!availableVoices.length) {
+        populateVoices();
+      }
 
-      const voices = synth.getVoices() || [];
+      const utterance = new window.SpeechSynthesisUtterance(word.toLowerCase());
+
+      const voices = availableVoices.length
+        ? availableVoices
+        : (synth.getVoices() || []);
+
       const voice =
-        voices.find(v => /^en-US$/i.test(v.lang)) ||
-        voices.find(v => /^en/i.test(v.lang));
+        voices.find(v => (v.lang || '').toLowerCase().startsWith('en-US')) ||
+        voices.find(v => (v.lang || '').toLowerCase().startsWith('en'));
 
       if (voice) utterance.voice = voice;
 
+      utterance.lang = 'en-US';
+      utterance.rate = 0.88;
+      utterance.pitch = 1.0;
+
       utterance.onstart = () => setMessage('');
+      utterance.onend = () => setMessage('');
+
       utterance.onerror = event => {
-        setMessage(`ভয়েস চালানো যায়নি (${event.error || 'unknown'}).`);
+        setMessage(`ভয়েস চালানো যায়নি (${event.error || 'unknown'}). ফোনের Text-to-Speech voice চালু আছে কি না পরীক্ষা কর।`);
       };
 
       synth.resume();
