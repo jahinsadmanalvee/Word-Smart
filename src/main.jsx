@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
@@ -158,7 +159,6 @@ function App() {
   const isAdmin = profile?.role === 'admin';
   const current = deck[index] || null;
 
-  // In-site navigation with Android/browser back-button support.
   function navigate(nextPage) {
     if (nextPage === page) return;
     window.history.pushState({ wordSmartPage: nextPage }, '');
@@ -176,7 +176,6 @@ function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Public flashcards are loaded without requiring a visitor login.
   async function loadData(activeSession = session) {
     if (!supabase) {
       setMessage('Supabase configuration পাওয়া যায়নি।');
@@ -272,7 +271,6 @@ function App() {
     return () => { mounted = false; };
   }, [session]);
 
-  // Keep public learner data saved independently on this device.
   useEffect(() => {
     if (!session) saveStore(PROGRESS_KEY, progress);
   }, [progress, session]);
@@ -324,23 +322,31 @@ function App() {
     setManagedFiles({});
   }, [manageBook, manageSection]);
 
+  // FIX: Custom Practice-এর ID নয়, আসল Section Name দেখাবে।
   function startStudy(b = book, s = section, mode = 'normal') {
     setBook(b);
-    setSection(s);
 
+    let displaySection = s;
     let d = allCards.filter(c => c.book === b && c.section === s);
 
-    if (mode === 'again') d = allCards.filter(c => again.includes(c.id));
+    if (mode === 'again') {
+      d = allCards.filter(c => again.includes(c.id));
+    }
 
     if (mode === 'custom') {
-      const customSection = custom.find(x => x.id === s);
+      const customSection = custom.find(x => String(x.id) === String(s));
+
+      displaySection = customSection?.name || 'Custom Practice';
+
       const ids = (customSection?.custom_section_cards || [])
         .slice()
         .sort((a, b) => (a.position || 0) - (b.position || 0))
         .map(x => x.card_id);
 
-      d = ids.map(id => allCards.find(c => c.id === id)).filter(Boolean);
+      d = ids.map(id => allCards.find(c => String(c.id) === String(id))).filter(Boolean);
     }
+
+    setSection(displaySection);
 
     const shouldShuffle = mode === 'shuffle';
     if (shouldShuffle) d = [...d].sort(() => Math.random() - 0.5);
@@ -496,7 +502,6 @@ function App() {
     setPageState('home');
   }
 
-  // OCR: compress each selected image before recognition.
   async function readImages(files) {
     const selected = Array.from(files || []);
     if (!selected.length) return;
