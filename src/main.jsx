@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
@@ -116,34 +117,90 @@ function App() {
     setPage('study');
   }
 
-  function next() { setIndex(i => Math.min(i + 1, Math.max(0, deck.length - 1))); setFlipped(false); }
-  function prev() { setIndex(i => Math.max(0, i - 1)); setFlipped(false); }
+  function next() {
+    setIndex(i => Math.min(i + 1, Math.max(0, deck.length - 1)));
+    setFlipped(false);
+  }
 
+  function prev() {
+    setIndex(i => Math.max(0, i - 1));
+    setFlipped(false);
+  }
+
+  // Android-friendly pronunciation
   function speak() {
     const word = String(current?.word || '').trim();
     if (!word) return;
+
     const synth = window.speechSynthesis;
+
     if (!synth || typeof window.SpeechSynthesisUtterance === 'undefined') {
-      setMessage('এই ব্রাউজারে Text-to-Speech নেই। Android-এর Speech Services by Google চালু/আপডেট করে Chrome-এ খোলো।');
+      setMessage('এই ব্রাউজারে Text-to-Speech নেই। Android Speech Services by Google চালু/আপডেট কর।');
       return;
     }
+
     try {
       synth.cancel();
+
       const utterance = new SpeechSynthesisUtterance(word);
       utterance.lang = 'en-US';
       utterance.rate = 0.88;
       utterance.pitch = 1;
-      const chooseVoice = () => {
-        const voices = synth.getVoices();
-        const american = voices.find(v => /^en-US$/i.test(v.lang)) || voices.find(v => /^en[-_]US/i.test(v.lang));
-        if (american) utterance.voice = american;
+
+      let started = false;
+      let voiceListener = null;
+      let fallbackTimer = null;
+
+      const cleanup = () => {
+        if (voiceListener && synth.removeEventListener) {
+          synth.removeEventListener('voiceschanged', voiceListener);
+        }
+        if (fallbackTimer) window.clearTimeout(fallbackTimer);
       };
-      chooseVoice();
-      utterance.onerror = e => setMessage(`ভয়েস চালানো যায়নি (${e.error || 'unknown'}). Android Text-to-Speech পরীক্ষা কর।`);
-      synth.resume();
-      synth.speak(utterance);
-      // Android Chrome sometimes populates its voice list asynchronously.
-      if (!synth.getVoices().length) synth.onvoiceschanged = chooseVoice;
+
+      const startSpeaking = () => {
+        if (started) return;
+        started = true;
+        cleanup();
+
+        const voices = synth.getVoices();
+        const englishVoice =
+          voices.find(v => /^en-US$/i.test(v.lang)) ||
+          voices.find(v => /^en[-_]US/i.test(v.lang)) ||
+          voices.find(v => /^en/i.test(v.lang));
+
+        if (englishVoice) utterance.voice = englishVoice;
+
+        utterance.onerror = event => {
+          setMessage(`ভয়েস চালানো যায়নি (${event.error || 'unknown'}). Android Text-to-Speech পরীক্ষা কর।`);
+        };
+
+        utterance.onstart = () => setMessage('');
+
+        try {
+          synth.resume();
+          synth.speak(utterance);
+        } catch {
+          setMessage('ভয়েস চালানো যায়নি। Chrome ও Android Text-to-Speech আপডেট কর।');
+        }
+      };
+
+      if (synth.getVoices().length > 0) {
+        // Voice list is already ready.
+        window.setTimeout(startSpeaking, 120);
+      } else {
+        // Wait briefly for Android Chrome to load its voices.
+        voiceListener = () => startSpeaking();
+
+        if (synth.addEventListener) {
+          synth.addEventListener('voiceschanged', voiceListener);
+        } else {
+          synth.onvoiceschanged = voiceListener;
+        }
+
+        // Fallback if Android does not fire voiceschanged.
+        fallbackTimer = window.setTimeout(startSpeaking, 600);
+      }
     } catch {
       setMessage('ভয়েস চালানো যায়নি। Chrome ও Android Text-to-Speech আপডেট কর।');
     }
@@ -191,7 +248,10 @@ function App() {
 
   async function login(e) {
     e.preventDefault();
-    if (!supabase) { setMessage('Set Supabase URL and anon key in environment variables.'); return; }
+    if (!supabase) {
+      setMessage('Set Supabase URL and anon key in environment variables.');
+      return;
+    }
     setBusy(true);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setMessage(error?.message || '');
@@ -199,7 +259,10 @@ function App() {
   }
 
   async function signup() {
-    if (!supabase) { setMessage('Configure Supabase first.'); return; }
+    if (!supabase) {
+      setMessage('Configure Supabase first.');
+      return;
+    }
     const { error } = await supabase.auth.signUp({ email, password });
     setMessage(error?.message || 'Check your email to confirm your account.');
   }
@@ -207,28 +270,47 @@ function App() {
   async function readImages(files) {
     const selected = Array.from(files || []);
     if (!selected.length) return;
-    if (selected.length > 25) { setMessage('একবারে সর্বোচ্চ ২৫টি ছবি দিতে পারবি।'); return; }
-    setBusy(true); setOcrStatus('OCR চালু হচ্ছে…'); setMessage('');
+    if (selected.length > 25) {
+      setMessage('একবারে সর্বোচ্চ ২৫টি ছবি দিতে পারবি।');
+      return;
+    }
+
+    setBusy(true);
+    setOcrStatus('OCR চালু হচ্ছে…');
+    setMessage('');
     let worker;
+
     try {
       worker = await createWorker('eng');
       const results = [];
+
       for (let i = 0; i < selected.length; i++) {
         setOcrStatus(`ছবি ${i + 1}/${selected.length} থেকে শব্দ পড়ছি…`);
         const { data } = await worker.recognize(selected[i]);
-        results.push({ id: `${Date.now()}-${i}`, file: selected[i], word: pickWord(data.text), rawText: data.text || '', preview: URL.createObjectURL(selected[i]) });
+        results.push({
+          id: `${Date.now()}-${i}`,
+          file: selected[i],
+          word: pickWord(data.text),
+          rawText: data.text || '',
+          preview: URL.createObjectURL(selected[i])
+        });
         setOcrItems([...results]);
       }
+
       setOcrStatus('সব ছবির OCR শেষ। শব্দগুলো দেখে Save কর।');
     } catch (err) {
-      setMessage('OCR করা যায়নি: ' + (err?.message || 'Unknown error')); setOcrStatus('');
+      setMessage('OCR করা যায়নি: ' + (err?.message || 'Unknown error'));
+      setOcrStatus('');
     } finally {
       if (worker) await worker.terminate();
       setBusy(false);
     }
   }
 
-  function changeWord(id, value) { setOcrItems(a => a.map(x => x.id === id ? { ...x, word: value } : x)); }
+  function changeWord(id, value) {
+    setOcrItems(a => a.map(x => x.id === id ? { ...x, word: value } : x));
+  }
+
   function removeImage(id) {
     setOcrItems(a => {
       const removed = a.find(x => x.id === id);
@@ -240,139 +322,444 @@ function App() {
   async function addBatch(e) {
     e.preventDefault();
     if (!isAdmin || !supabase) return;
+
     if (!ocrItems.length || ocrItems.length > 25 || ocrItems.some(x => !x.word.trim())) {
-      setMessage('প্রতিটি ছবির জন্য শনাক্ত শব্দটি নিশ্চিত কর।'); return;
+      setMessage('প্রতিটি ছবির জন্য শনাক্ত শব্দটি নিশ্চিত কর।');
+      return;
     }
+
     setBusy(true);
+
     for (const item of ocrItems) {
       const f = item.file;
       const path = `${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
       const up = await supabase.storage.from('flashcard-backs').upload(path, f);
-      if (up.error) { setMessage(up.error.message); setBusy(false); return; }
+
+      if (up.error) {
+        setMessage(up.error.message);
+        setBusy(false);
+        return;
+      }
+
       const { data } = supabase.storage.from('flashcard-backs').getPublicUrl(path);
       const ins = await supabase.from('flashcards').insert({
-        word: item.word.trim(), book: targetBook, section: targetSection, back_image_url: data.publicUrl
+        word: item.word.trim(),
+        book: targetBook,
+        section: targetSection,
+        back_image_url: data.publicUrl
       }).select().single();
-      if (ins.error) { setMessage(ins.error.message); setBusy(false); return; }
+
+      if (ins.error) {
+        setMessage(ins.error.message);
+        setBusy(false);
+        return;
+      }
     }
+
     setMessage(`${ocrItems.length}টি Flashcard আপলোড হয়েছে।`);
     ocrItems.forEach(x => URL.revokeObjectURL(x.preview));
-    setOcrItems([]); setOcrStatus(''); await loadData(); setBusy(false);
+    setOcrItems([]);
+    setOcrStatus('');
+    await loadData();
+    setBusy(false);
   }
 
   async function createCustom() {
     if (!supabase || !session) return;
+
     const assigned = custom.flatMap(s => (s.custom_section_cards || []).map(x => x.card_id));
     const available = bookmarks.filter(id => !assigned.includes(id));
-    if (!available.length) { setMessage('No unassigned bookmarked words.'); return; }
-    if (custom.length >= 66) { setMessage('Maximum 66 custom sections.'); return; }
+
+    if (!available.length) {
+      setMessage('No unassigned bookmarked words.');
+      return;
+    }
+
+    if (custom.length >= 66) {
+      setMessage('Maximum 66 custom sections.');
+      return;
+    }
+
     const ids = available.slice(0, 25);
     const { data, error } = await supabase.from('custom_sections')
-      .insert({ user_id: session.user.id, name: `Custom Section ${custom.length + 1}` }).select().single();
-    if (error) { setMessage(error.message); return; }
+      .insert({ user_id: session.user.id, name: `Custom Section ${custom.length + 1}` })
+      .select().single();
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
     const { error: insertError } = await supabase.from('custom_section_cards')
       .insert(ids.map((card_id, position) => ({ section_id: data.id, card_id, position })));
+
     if (insertError) setMessage(insertError.message);
     await loadData();
   }
 
   async function removeCustomCard(sectionId, cardId) {
     const { error } = await supabase.from('custom_section_cards').delete().eq('section_id', sectionId).eq('card_id', cardId);
-    if (error) { setMessage(error.message); return; }
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
     await loadData();
   }
 
   async function deleteCustomSection(sectionId) {
     if (!window.confirm('এই Custom Section মুছে ফেলবি? বুকমার্ক করা শব্দগুলো বুকমার্কেই থাকবে।')) return;
+
     const { error: cardError } = await supabase.from('custom_section_cards').delete().eq('section_id', sectionId);
-    if (cardError) { setMessage(cardError.message); return; }
+    if (cardError) {
+      setMessage(cardError.message);
+      return;
+    }
+
     const { error } = await supabase.from('custom_sections').delete().eq('id', sectionId).eq('user_id', session.user.id);
-    if (error) { setMessage(error.message); return; }
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
     await loadData();
   }
 
-  const sections = useMemo(() => [...new Set(allCards.filter(c => c.book === book).map(c => c.section))], [allCards, book]);
-
-  if (!session) return (
-    <div className="login"><div className="loginbox"><div className="logo">WORD <b>SMART</b></div>
-      <h1>Welcome back</h1><p>Sign in to sync your vocabulary progress.</p>
-      <form onSubmit={login}><input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} required />
-        <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required />
-        <button className="primary" disabled={busy}>Sign in</button></form>
-      <button className="link" onClick={signup}>Create account</button>
-      {!supabase && <p className="warning">Demo preview: configure Supabase to enable accounts and cloud storage.</p>}
-      {message && <p>{message}</p>}
-    </div></div>
+  const sections = useMemo(
+    () => [...new Set(allCards.filter(c => c.book === book).map(c => c.section))],
+    [allCards, book]
   );
 
-  return <div className="app">
-    <aside className="sidebar"><div className="logo">WORD <b>SMART</b></div>
-      <button onClick={() => setPage('home')} className={page === 'home' ? 'selected' : ''}><Home />Dashboard</button>
-      <button onClick={() => setPage('books')} className={page === 'books' ? 'selected' : ''}><BookOpen />My Books</button>
-      <button onClick={() => setPage('analytics')} className={page === 'analytics' ? 'selected' : ''}><BarChart3 />Analytics</button>
-      <button onClick={() => setPage('custom')} className={page === 'custom' ? 'selected' : ''}><Star />Custom Practice</button>
-      {isAdmin && <button onClick={() => setPage('admin')} className={page === 'admin' ? 'selected' : ''}><Plus />Add Flashcards</button>}
-      <div className="sidebottom"><small>{session.user.email}</small><button onClick={() => supabase.auth.signOut()}><LogOut />Sign out</button></div>
-    </aside>
-    <main className="main">
-      <header><div><span className="eyebrow">VOCABULARY WORKSPACE</span><h1>{({ home: 'Dashboard', books: 'My Books', analytics: 'Progress Analytics', custom: 'Custom Practice', admin: 'Add Flashcards', study: 'Flashcard Practice' })[page]}</h1></div><span className="tag">{isAdmin ? 'ADMIN' : 'LEARNER'}</span></header>
-      {message && <div className="notice" onClick={() => setMessage('')}>{message} ×</div>}
-      {page === 'home' && <>
-        <div className="welcome"><div><h2>Keep building your word power.</h2><p>Pick up where you left off.</p></div><button className="primary" onClick={() => startStudy()}>Continue studying →</button></div>
-        <div className="stats"><Stat label="Total Words" value={allCards.length} /><Stat label="Mastered" value={mastered} /><Stat label="Study Again" value={againCount} /><Stat label="Unseen" value={unseen} /></div>
-        <div className="twocol"><div className="panel"><h3>Your books</h3>{['Word Smart 1', 'Word Smart 2'].map(b => <div className="bookrow" key={b}><div><b>{b}</b><p>{allCards.filter(c => c.book === b).length} words · {new Set(allCards.filter(c => c.book === b).map(c => c.section)).size} sections</p></div><button onClick={() => { setBook(b); setPage('books'); }}>Open →</button></div>)}</div>
-          <div className="panel"><h3>Quick practice</h3><button className="wide amber" onClick={() => startStudy(book, section, 'again')}>Practice Study Again ({againCount})</button><button className="wide" onClick={() => setPage('analytics')}>View Analytics</button></div></div>
-      </>}
-      {page === 'books' && <div className="panel"><div className="switches">{['Word Smart 1', 'Word Smart 2'].map(b => <button key={b} className={book === b ? 'active' : ''} onClick={() => { setBook(b); setSection('Section 1'); }}>{b}</button>)}</div><h3>{book} Sections</h3>
-        {(sections.length ? sections : ['Section 1']).map(s => {
-          const arr = allCards.filter(c => c.book === book && c.section === s);
-          const done = arr.filter(c => progress[c.id] === 'mastered').length;
-          return <div className="sectionrow" key={s}><div><b>{s}</b><p>{arr[0]?.word || 'Awaiting uploads'} — {arr.at(-1)?.word || '—'} · {arr.length} words</p><div className="bar"><i style={{ width: (arr.length ? done / arr.length * 100 : 0) + '%' }} /></div><small>{done}/{arr.length} mastered · {arr.length ? Math.round(done / arr.length * 100) : 0}%</small></div><button onClick={() => startStudy(book, s)}>Study</button><button className="light" onClick={() => startStudy(book, s, 'shuffle')}><Shuffle size={16} /> Shuffle</button></div>;
-        })}</div>}
-      {page === 'analytics' && <>
-        <div className="panel analytic"><div className="center"><span className="eyebrow">PROGRESS ANALYTICS</span><h2>Mastery breakdown</h2><p>Detailed status across all {allCards.length.toLocaleString()} words</p></div>
-          <div className="breakdown"><div className="donut" style={{ '--pct': pct + '%' }}><div><b>{pct}%</b><small>MASTERED</small></div></div><div className="legend"><Legend color="#16845b" label="Got it" value={`${mastered} / ${allCards.length} · ${pct}%`} /><Legend color="#e05252" label="Study again" value={`${againCount} words · ${allCards.length ? Math.round(againCount / allCards.length * 100) : 0}%`} /><Legend color="#c6c8cf" label="Unseen" value={`${unseen} words · ${allCards.length ? Math.round(unseen / allCards.length * 100) : 0}%`} /></div></div>
-          <div className="drillprogress"><b>Practice sessions recorded on this device</b><strong>{history.length}</strong></div>
-          <div className="drillprogress"><b>Sections fully mastered</b><strong>{sections.length ? sections.filter(s => { const a = allCards.filter(c => c.book === book && c.section === s); return a.length && a.every(c => progress[c.id] === 'mastered'); }).length : 0} of {new Set(allCards.map(c => c.book + '|' + c.section)).size}</strong></div>
-          <button className="primary wide" onClick={() => startStudy(book, section, 'again')}>Practice {againCount} mistakes</button>
-        </div>
-        <div className="twocol"><div className="panel"><h3>Book-wise progress</h3>{['Word Smart 1', 'Word Smart 2'].map(b => { const a = allCards.filter(c => c.book === b), m = a.filter(c => progress[c.id] === 'mastered').length; return <div className="metric" key={b}><div><b>{b}</b><span>{m}/{a.length} · {a.length ? Math.round(m / a.length * 100) : 0}%</span></div><div className="bar"><i style={{ width: (a.length ? m / a.length * 100 : 0) + '%' }} /></div></div>; })}</div>
-          <div className="panel"><h3>Recent practice history</h3>{history.slice(0, 12).map((h, i) => <div className="drillprogress" key={`${h.at}-${i}`}><span>{h.word} · {h.status === 'mastered' ? 'Got it' : 'Study Again'}</span><small>{new Date(h.at).toLocaleString()}</small></div>)}{!history.length && <p>No practice history yet.</p>}</div></div>
-      </>}
-      {page === 'study' && <div className="studywrap">
-        <div className="studyhead"><button className="light" onClick={() => setPage('books')}><ArrowLeft size={16} /> Sections</button><b>{book} · {section}</b><span>{deck.length ? index + 1 : 0}/{deck.length}</span></div>
-        <div className="bar"><i style={{ width: (deck.length ? (index + 1) / deck.length * 100 : 0) + '%' }} /></div>
-        {shuffle && <span className="tag">SHUFFLED ORDER</span>}
-        {current ? <div className={'flashcard ' + (flipped ? 'flipped' : '')}
-          onTouchStart={e => { touchStart.current = e.touches[0].clientX; }}
-          onTouchEnd={e => { if (touchStart.current == null) return; const dx = e.changedTouches[0].clientX - touchStart.current; if (Math.abs(dx) > 65) { dx < 0 ? next() : prev(); } touchStart.current = null; }}
-          onClick={() => setFlipped(v => !v)}>
-          {!flipped ? <><span className="eyebrow">FRONT OF CARD</span><h2>{current.word}</h2><button className="listen" onClick={e => { e.stopPropagation(); speak(); }}><Volume2 /> Listen Pronunciation</button><small>American pronunciation</small><small>Tap card to flip · Swipe to navigate</small></> :
-            <><span className="eyebrow">BACK OF CARD</span>{current.back_image_url ? <img className="backimg" src={current.back_image_url} alt={`${current.word} flashcard back`} /> : <div className="samplemeaning"><h3>{current.word}</h3><p>{current.meaning || 'Your uploaded back-side image will appear here.'}</p>{current.example && <i>{current.example}</i>}</div>}<small>Tap card to return</small></>}
-        </div> : <div className="flashcard"><h2>No cards in this section</h2></div>}
-        <div className="cardactions"><button className="amber" disabled={!current} onClick={() => mark('again')}><RotateCcw /> Study Again</button><button className="light" disabled={!current || index === 0} onClick={prev}><ChevronLeft /> Previous</button><button className="light" disabled={!current || index >= deck.length - 1} onClick={next}>Next <ChevronRight /></button><button className="green" disabled={!current} onClick={() => mark('mastered')}><Check /> Got it</button></div>
-        <div className="center"><button className="link" onClick={() => current && toggleBookmark(current.id)}><Bookmark size={16} />{bookmarks.includes(current?.id) ? ' Bookmarked' : ' Bookmark'}</button><button className="link" onClick={() => { const d = [...deck].sort(() => Math.random() - 0.5); setDeck(d); setIndex(0); setFlipped(false); setShuffle(true); }}><Shuffle size={16} /> Shuffle this section</button></div>
-      </div>}
-      {page === 'custom' && <div className="panel"><h3>Custom Practice Sections</h3><p>Build practice sections from bookmarked words. Up to 25 words per section, maximum 66 sections. Removing a word returns it to available bookmarks.</p>
-        <button className="primary" onClick={createCustom}>Create section from available bookmarks</button>
-        {custom.map(s => <div className="panel" key={s.id} style={{ marginTop: 14 }}><div className="bookrow"><b>{s.name} ({(s.custom_section_cards || []).length}/25)</b><div><button onClick={() => startStudy(book, s.id, 'custom')}>Practice</button> <button className="light" onClick={() => deleteCustomSection(s.id)}>Delete section</button></div></div>
-          {(s.custom_section_cards || []).map(link => { const card = allCards.find(c => c.id === link.card_id); return <div className="bookrow" key={link.card_id}><span>{card?.word || link.card_id}</span><button className="light" onClick={() => removeCustomCard(s.id, link.card_id)}><Trash2 size={14} /> Remove</button></div>; })}
-        </div>)}
-      </div>}
-      {page === 'admin' && isAdmin && <div className="panel"><h3>Bulk upload · Up to 25 cards</h3><p>শুধু Back-side image আপলোড কর। OCR ছবির লেখা থেকে শব্দ বের করবে। Save করার আগে শনাক্ত শব্দগুলো মিলিয়ে নে।</p>
-        <form onSubmit={addBatch} className="uploadform"><label>Book<select value={targetBook} onChange={e => setTargetBook(e.target.value)}><option>Word Smart 1</option><option>Word Smart 2</option></select></label>
-          <label>Section<input value={targetSection} onChange={e => setTargetSection(e.target.value)} /></label>
-          <label>Back-side images<input type="file" accept="image/*" multiple disabled={busy} onChange={e => readImages(e.target.files)} /><small>{ocrItems.length} images selected · Maximum 25</small></label>
-          {ocrStatus && <p>{ocrStatus}</p>}
-          {ocrItems.length > 0 && <div className="previewgrid">{ocrItems.map((item, i) => <div key={item.id} style={{ minWidth: 0 }}><img src={item.preview} alt={`Image ${i + 1}`} /><small>Image {i + 1} · Detected word</small><input value={item.word} onChange={e => changeWord(item.id, e.target.value)} placeholder="OCR could not detect; type it here" /><button type="button" className="light" onClick={() => removeImage(item.id)}><Trash2 size={14} /> Remove</button></div>)}</div>}
-          <button className="primary" disabled={busy || !ocrItems.length}><Upload /> {busy ? 'Processing…' : 'Save batch'}</button>
+  if (!session) return (
+    <div className="login">
+      <div className="loginbox">
+        <div className="logo">WORD <b>SMART</b></div>
+        <h1>Welcome back</h1>
+        <p>Sign in to sync your vocabulary progress.</p>
+
+        <form onSubmit={login}>
+          <input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} required />
+          <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required />
+          <button className="primary" disabled={busy}>Sign in</button>
         </form>
-      </div>}
-    </main>
-  </div>;
+
+        <button className="link" onClick={signup}>Create account</button>
+        {!supabase && <p className="warning">Demo preview: configure Supabase to enable accounts and cloud storage.</p>}
+        {message && <p>{message}</p>}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <div className="logo">WORD <b>SMART</b></div>
+        <button onClick={() => setPage('home')} className={page === 'home' ? 'selected' : ''}><Home />Dashboard</button>
+        <button onClick={() => setPage('books')} className={page === 'books' ? 'selected' : ''}><BookOpen />My Books</button>
+        <button onClick={() => setPage('analytics')} className={page === 'analytics' ? 'selected' : ''}><BarChart3 />Analytics</button>
+        <button onClick={() => setPage('custom')} className={page === 'custom' ? 'selected' : ''}><Star />Custom Practice</button>
+        {isAdmin && <button onClick={() => setPage('admin')} className={page === 'admin' ? 'selected' : ''}><Plus />Add Flashcards</button>}
+        <div className="sidebottom">
+          <small>{session.user.email}</small>
+          <button onClick={() => supabase.auth.signOut()}><LogOut />Sign out</button>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header>
+          <div>
+            <span className="eyebrow">VOCABULARY WORKSPACE</span>
+            <h1>{({ home: 'Dashboard', books: 'My Books', analytics: 'Progress Analytics', custom: 'Custom Practice', admin: 'Add Flashcards', study: 'Flashcard Practice' })[page]}</h1>
+          </div>
+          <span className="tag">{isAdmin ? 'ADMIN' : 'LEARNER'}</span>
+        </header>
+
+        {message && <div className="notice" onClick={() => setMessage('')}>{message} ×</div>}
+
+        {page === 'home' && <>
+          <div className="welcome">
+            <div><h2>Keep building your word power.</h2><p>Pick up where you left off.</p></div>
+            <button className="primary" onClick={() => startStudy()}>Continue studying →</button>
+          </div>
+
+          <div className="stats">
+            <Stat label="Total Words" value={allCards.length} />
+            <Stat label="Mastered" value={mastered} />
+            <Stat label="Study Again" value={againCount} />
+            <Stat label="Unseen" value={unseen} />
+          </div>
+
+          <div className="twocol">
+            <div className="panel">
+              <h3>Your books</h3>
+              {['Word Smart 1', 'Word Smart 2'].map(b => (
+                <div className="bookrow" key={b}>
+                  <div>
+                    <b>{b}</b>
+                    <p>{allCards.filter(c => c.book === b).length} words · {new Set(allCards.filter(c => c.book === b).map(c => c.section)).size} sections</p>
+                  </div>
+                  <button onClick={() => { setBook(b); setPage('books'); }}>Open →</button>
+                </div>
+              ))}
+            </div>
+
+            <div className="panel">
+              <h3>Quick practice</h3>
+              <button className="wide amber" onClick={() => startStudy(book, section, 'again')}>Practice Study Again ({againCount})</button>
+              <button className="wide" onClick={() => setPage('analytics')}>View Analytics</button>
+            </div>
+          </div>
+        </>}
+
+        {page === 'books' && (
+          <div className="panel">
+            <div className="switches">
+              {['Word Smart 1', 'Word Smart 2'].map(b => (
+                <button key={b} className={book === b ? 'active' : ''} onClick={() => { setBook(b); setSection('Section 1'); }}>{b}</button>
+              ))}
+            </div>
+            <h3>{book} Sections</h3>
+
+            {(sections.length ? sections : ['Section 1']).map(s => {
+              const arr = allCards.filter(c => c.book === book && c.section === s);
+              const done = arr.filter(c => progress[c.id] === 'mastered').length;
+
+              return (
+                <div className="sectionrow" key={s}>
+                  <div>
+                    <b>{s}</b>
+                    <p>{arr[0]?.word || 'Awaiting uploads'} — {arr.at(-1)?.word || '—'} · {arr.length} words</p>
+                    <div className="bar"><i style={{ width: (arr.length ? done / arr.length * 100 : 0) + '%' }} /></div>
+                    <small>{done}/{arr.length} mastered · {arr.length ? Math.round(done / arr.length * 100) : 0}%</small>
+                  </div>
+                  <button onClick={() => startStudy(book, s)}>Study</button>
+                  <button className="light" onClick={() => startStudy(book, s, 'shuffle')}><Shuffle size={16} /> Shuffle</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {page === 'analytics' && <>
+          <div className="panel analytic">
+            <div className="center">
+              <span className="eyebrow">PROGRESS ANALYTICS</span>
+              <h2>Mastery breakdown</h2>
+              <p>Detailed status across all {allCards.length.toLocaleString()} words</p>
+            </div>
+
+            <div className="breakdown">
+              <div className="donut" style={{ '--pct': pct + '%' }}>
+                <div><b>{pct}%</b><small>MASTERED</small></div>
+              </div>
+              <div className="legend">
+                <Legend color="#16845b" label="Got it" value={`${mastered} / ${allCards.length} · ${pct}%`} />
+                <Legend color="#e05252" label="Study again" value={`${againCount} words · ${allCards.length ? Math.round(againCount / allCards.length * 100) : 0}%`} />
+                <Legend color="#c6c8cf" label="Unseen" value={`${unseen} words · ${allCards.length ? Math.round(unseen / allCards.length * 100) : 0}%`} />
+              </div>
+            </div>
+
+            <div className="drillprogress"><b>Practice sessions recorded on this device</b><strong>{history.length}</strong></div>
+            <div className="drillprogress">
+              <b>Sections fully mastered</b>
+              <strong>{sections.length ? sections.filter(s => {
+                const a = allCards.filter(c => c.book === book && c.section === s);
+                return a.length && a.every(c => progress[c.id] === 'mastered');
+              }).length : 0} of {new Set(allCards.map(c => c.book + '|' + c.section)).size}</strong>
+            </div>
+            <button className="primary wide" onClick={() => startStudy(book, section, 'again')}>Practice {againCount} mistakes</button>
+          </div>
+
+          <div className="twocol">
+            <div className="panel">
+              <h3>Book-wise progress</h3>
+              {['Word Smart 1', 'Word Smart 2'].map(b => {
+                const a = allCards.filter(c => c.book === b);
+                const m = a.filter(c => progress[c.id] === 'mastered').length;
+                return (
+                  <div className="metric" key={b}>
+                    <div><b>{b}</b><span>{m}/{a.length} · {a.length ? Math.round(m / a.length * 100) : 0}%</span></div>
+                    <div className="bar"><i style={{ width: (a.length ? m / a.length * 100 : 0) + '%' }} /></div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="panel">
+              <h3>Recent practice history</h3>
+              {history.slice(0, 12).map((h, i) => (
+                <div className="drillprogress" key={`${h.at}-${i}`}>
+                  <span>{h.word} · {h.status === 'mastered' ? 'Got it' : 'Study Again'}</span>
+                  <small>{new Date(h.at).toLocaleString()}</small>
+                </div>
+              ))}
+              {!history.length && <p>No practice history yet.</p>}
+            </div>
+          </div>
+        </>}
+
+        {page === 'study' && (
+          <div className="studywrap">
+            <div className="studyhead">
+              <button className="light" onClick={() => setPage('books')}><ArrowLeft size={16} /> Sections</button>
+              <b>{book} · {section}</b>
+              <span>{deck.length ? index + 1 : 0}/{deck.length}</span>
+            </div>
+
+            <div className="bar"><i style={{ width: (deck.length ? (index + 1) / deck.length * 100 : 0) + '%' }} /></div>
+            {shuffle && <span className="tag">SHUFFLED ORDER</span>}
+
+            {current ? (
+              <div
+                className={'flashcard ' + (flipped ? 'flipped' : '')}
+                onTouchStart={e => { touchStart.current = e.touches[0].clientX; }}
+                onTouchEnd={e => {
+                  if (touchStart.current == null) return;
+                  const dx = e.changedTouches[0].clientX - touchStart.current;
+                  if (Math.abs(dx) > 65) {
+                    dx < 0 ? next() : prev();
+                  }
+                  touchStart.current = null;
+                }}
+                onClick={() => setFlipped(v => !v)}
+              >
+                {!flipped ? <>
+                  <span className="eyebrow">FRONT OF CARD</span>
+                  <h2>{current.word}</h2>
+                  <button className="listen" onClick={e => { e.stopPropagation(); speak(); }}>
+                    <Volume2 /> Listen Pronunciation
+                  </button>
+                  <small>American pronunciation</small>
+                  <small>Tap card to flip · Swipe to navigate</small>
+                </> : <>
+                  <span className="eyebrow">BACK OF CARD</span>
+                  {current.back_image_url ? (
+                    <img className="backimg" src={current.back_image_url} alt={`${current.word} flashcard back`} />
+                  ) : (
+                    <div className="samplemeaning">
+                      <h3>{current.word}</h3>
+                      <p>{current.meaning || 'Your uploaded back-side image will appear here.'}</p>
+                      {current.example && <i>{current.example}</i>}
+                    </div>
+                  )}
+                  <small>Tap card to return</small>
+                </>}
+              </div>
+            ) : (
+              <div className="flashcard"><h2>No cards in this section</h2></div>
+            )}
+
+            <div className="cardactions">
+              <button className="amber" disabled={!current} onClick={() => mark('again')}><RotateCcw /> Study Again</button>
+              <button className="light" disabled={!current || index === 0} onClick={prev}><ChevronLeft /> Previous</button>
+              <button className="light" disabled={!current || index >= deck.length - 1} onClick={next}>Next <ChevronRight /></button>
+              <button className="green" disabled={!current} onClick={() => mark('mastered')}><Check /> Got it</button>
+            </div>
+
+            <div className="center">
+              <button className="link" onClick={() => current && toggleBookmark(current.id)}>
+                <Bookmark size={16} />{bookmarks.includes(current?.id) ? ' Bookmarked' : ' Bookmark'}
+              </button>
+              <button className="link" onClick={() => {
+                const d = [...deck].sort(() => Math.random() - 0.5);
+                setDeck(d);
+                setIndex(0);
+                setFlipped(false);
+                setShuffle(true);
+              }}>
+                <Shuffle size={16} /> Shuffle this section
+              </button>
+            </div>
+          </div>
+        )}
+
+        {page === 'custom' && (
+          <div className="panel">
+            <h3>Custom Practice Sections</h3>
+            <p>Build practice sections from bookmarked words. Up to 25 words per section, maximum 66 sections. Removing a word returns it to available bookmarks.</p>
+            <button className="primary" onClick={createCustom}>Create section from available bookmarks</button>
+
+            {custom.map(s => (
+              <div className="panel" key={s.id} style={{ marginTop: 14 }}>
+                <div className="bookrow">
+                  <b>{s.name} ({(s.custom_section_cards || []).length}/25)</b>
+                  <div>
+                    <button onClick={() => startStudy(book, s.id, 'custom')}>Practice</button>
+                    {' '}
+                    <button className="light" onClick={() => deleteCustomSection(s.id)}>Delete section</button>
+                  </div>
+                </div>
+
+                {(s.custom_section_cards || []).map(link => {
+                  const card = allCards.find(c => c.id === link.card_id);
+                  return (
+                    <div className="bookrow" key={link.card_id}>
+                      <span>{card?.word || link.card_id}</span>
+                      <button className="light" onClick={() => removeCustomCard(s.id, link.card_id)}><Trash2 size={14} /> Remove</button>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {page === 'admin' && isAdmin && (
+          <div className="panel">
+            <h3>Bulk upload · Up to 25 cards</h3>
+            <p>শুধু Back-side image আপলোড কর। OCR ছবির লেখা থেকে শব্দ বের করবে। Save করার আগে শনাক্ত শব্দগুলো মিলিয়ে নে।</p>
+
+            <form onSubmit={addBatch} className="uploadform">
+              <label>
+                Book
+                <select value={targetBook} onChange={e => setTargetBook(e.target.value)}>
+                  <option>Word Smart 1</option>
+                  <option>Word Smart 2</option>
+                </select>
+              </label>
+
+              <label>
+                Section
+                <input value={targetSection} onChange={e => setTargetSection(e.target.value)} />
+              </label>
+
+              <label>
+                Back-side images
+                <input type="file" accept="image/*" multiple disabled={busy} onChange={e => readImages(e.target.files)} />
+                <small>{ocrItems.length} images selected · Maximum 25</small>
+              </label>
+
+              {ocrStatus && <p>{ocrStatus}</p>}
+
+              {ocrItems.length > 0 && (
+                <div className="previewgrid">
+                  {ocrItems.map((item, i) => (
+                    <div key={item.id} style={{ minWidth: 0 }}>
+                      <img src={item.preview} alt={`Image ${i + 1}`} />
+                      <small>Image {i + 1} · Detected word</small>
+                      <input value={item.word} onChange={e => changeWord(item.id, e.target.value)} placeholder="OCR could not detect; type it here" />
+                      <button type="button" className="light" onClick={() => removeImage(item.id)}><Trash2 size={14} /> Remove</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <button className="primary" disabled={busy || !ocrItems.length}>
+                <Upload /> {busy ? 'Processing…' : 'Save batch'}
+              </button>
+            </form>
+          </div>
+        )}
+      </main>
+    </div>
+  );
 }
 
-function Stat({ label, value }) { return <div className="stat"><small>{label}</small><b>{value}</b></div>; }
-function Legend({ color, label, value }) { return <div className="legendrow"><i style={{ background: color }} /><div><b>{label}</b><small>{value}</small></div></div>; }
+function Stat({ label, value }) {
+  return <div className="stat"><small>{label}</small><b>{value}</b></div>;
+}
+
+function Legend({ color, label, value }) {
+  return <div className="legendrow"><i style={{ background: color }} /><div><b>{label}</b><small>{value}</small></div></div>;
+}
 
 createRoot(document.getElementById('root')).render(<App />);
