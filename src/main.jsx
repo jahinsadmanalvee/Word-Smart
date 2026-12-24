@@ -135,7 +135,7 @@ function App() {
     const synth = window.speechSynthesis;
 
     if (!synth || typeof window.SpeechSynthesisUtterance === 'undefined') {
-      setMessage('এই ব্রাউজারে Text-to-Speech নেই। Android Speech Services by Google চালু/আপডেট কর।');
+      setMessage('এই ব্রাউজারে Text-to-Speech পাওয়া যাচ্ছে না।');
       return;
     }
 
@@ -147,62 +147,27 @@ function App() {
       utterance.rate = 0.88;
       utterance.pitch = 1;
 
-      let started = false;
-      let voiceListener = null;
-      let fallbackTimer = null;
+      const voices = synth.getVoices();
+      const englishVoice =
+        voices.find(v => /^en-US$/i.test(v.lang)) ||
+        voices.find(v => /^en[-_]US/i.test(v.lang)) ||
+        voices.find(v => /^en/i.test(v.lang));
 
-      const cleanup = () => {
-        if (voiceListener && synth.removeEventListener) {
-          synth.removeEventListener('voiceschanged', voiceListener);
-        }
-        if (fallbackTimer) window.clearTimeout(fallbackTimer);
-      };
-
-      const startSpeaking = () => {
-        if (started) return;
-        started = true;
-        cleanup();
-
-        const voices = synth.getVoices();
-        const englishVoice =
-          voices.find(v => /^en-US$/i.test(v.lang)) ||
-          voices.find(v => /^en[-_]US/i.test(v.lang)) ||
-          voices.find(v => /^en/i.test(v.lang));
-
-        if (englishVoice) utterance.voice = englishVoice;
-
-        utterance.onerror = event => {
-          setMessage(`ভয়েস চালানো যায়নি (${event.error || 'unknown'}). Android Text-to-Speech পরীক্ষা কর।`);
-        };
-
-        utterance.onstart = () => setMessage('');
-
-        try {
-          synth.resume();
-          synth.speak(utterance);
-        } catch {
-          setMessage('ভয়েস চালানো যায়নি। Chrome ও Android Text-to-Speech আপডেট কর।');
-        }
-      };
-
-      if (synth.getVoices().length > 0) {
-        // Voice list is already ready.
-        window.setTimeout(startSpeaking, 120);
-      } else {
-        // Wait briefly for Android Chrome to load its voices.
-        voiceListener = () => startSpeaking();
-
-        if (synth.addEventListener) {
-          synth.addEventListener('voiceschanged', voiceListener);
-        } else {
-          synth.onvoiceschanged = voiceListener;
-        }
-
-        // Fallback if Android does not fire voiceschanged.
-        fallbackTimer = window.setTimeout(startSpeaking, 600);
+      if (englishVoice) {
+        utterance.voice = englishVoice;
       }
-    } catch {
-      setMessage('ভয়েস চালানো যায়নি। Chrome ও Android Text-to-Speech আপডেট কর।');
+
+      utterance.onstart = () => setMessage('');
+
+      utterance.onerror = event => {
+        setMessage(`ভয়েস চালানো যায়নি (${event.error || 'unknown'}).`);
+      };
+
+      synth.resume();
+      synth.speak(utterance);
+
+    } catch (error) {
+      setMessage('ভয়েস চালানো যায়নি: ' + (error?.message || 'Text-to-Speech error'));
     }
   }
 
