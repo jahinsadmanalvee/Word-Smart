@@ -1,4 +1,3 @@
-
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
 
 :root {
@@ -150,7 +149,7 @@ header h1 {
   font-size: 13px;
 }
 
-.primary, .green, .amber, .light {
+.primary, .green, .amber, .light, .red {
   border: 0;
   border-radius: 9px;
   padding: 11px 15px;
@@ -175,9 +174,11 @@ header h1 {
 }
 
 .green {
-  background: #e3f5ec;
-  color: #16845b;
+  background: #16845b;
+  color: #fff;
 }
+
+.green:hover { background: #116d4b; }
 
 .amber {
   background: #fff2dc;
@@ -187,6 +188,15 @@ header h1 {
 .light {
   background: #f0f2f6;
   color: #657083;
+}
+
+.red {
+  background: #fde8e8;
+  color: #c03939;
+}
+
+.red:hover {
+  background: #fbdada;
 }
 
 .stats {
@@ -341,7 +351,6 @@ header h1 {
   width: 190px;
   height: 190px;
   border-radius: 50%;
-  background: conic-gradient(#16845b var(--pct), #e05252 0 0);
   background: conic-gradient(
     #16845b 0 var(--pct),
     #e05252 var(--pct) calc(var(--pct) + 10%),
@@ -395,6 +404,7 @@ header h1 {
   width: 11px;
   height: 11px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .legendrow b, .legendrow small { display: block; }
@@ -410,9 +420,17 @@ header h1 {
 .drillprogress {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 12px;
   border-top: 1px solid #edf0f4;
   padding: 18px 0;
   font-size: 13px;
+}
+
+.drillprogress small {
+  color: #8b95a7;
+  font-size: 11px;
+  text-align: right;
 }
 
 .metric { margin: 17px 0; }
@@ -434,6 +452,7 @@ header h1 {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   margin-bottom: 15px;
   font-size: 13px;
 }
@@ -478,7 +497,6 @@ header h1 {
   font-weight: 700;
 }
 
-/* Pronunciation button is outside the flashcard */
 .listen-row {
   display: flex;
   flex-direction: column;
@@ -492,20 +510,6 @@ header h1 {
 
 .listen-row small {
   color: #a1a9b5;
-  font-size: 11px;
-}
-
-.accent {
-  display: flex;
-  gap: 10px;
-}
-
-.accent button {
-  background: transparent;
-  border: 1px solid #e5e9f0;
-  border-radius: 20px;
-  padding: 6px 12px;
-  color: #788294;
   font-size: 11px;
 }
 
@@ -565,7 +569,9 @@ header h1 {
   gap: 16px;
 }
 
-.uploadform label {
+.uploadform label,
+.managed-card label,
+.nested-panel label {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -592,7 +598,7 @@ textarea { resize: vertical; }
 
 .previewgrid {
   display: grid;
-  grid-template-columns: repeat(5,1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 9px;
 }
 
@@ -619,21 +625,25 @@ textarea { resize: vertical; }
   cursor: pointer;
 }
 
-.login {
-  min-height: 100vh;
+/* Admin login modal */
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(19, 30, 48, .48);
   display: grid;
   place-items: center;
   padding: 20px;
-  background: #f5f7fb;
 }
 
 .loginbox {
+  position: relative;
   background: white;
-  width: min(100%,420px);
+  width: min(100%, 420px);
   padding: 35px;
   border-radius: 18px;
   border: 1px solid #e9edf3;
-  box-shadow: 0 15px 45px #253d5d0b;
+  box-shadow: 0 15px 45px #253d5d20;
 }
 
 .loginbox .logo { padding: 0 0 25px; }
@@ -661,13 +671,50 @@ textarea { resize: vertical; }
   padding: 13px;
 }
 
-.loginbox .link { margin-top: 12px; }
-
-.warning {
-  background: #fff3dc;
-  padding: 10px;
-  border-radius: 8px;
+.login-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: #f1f3f7;
+  color: #657083;
+  display: grid;
+  place-items: center;
 }
+
+.custom-section {
+  margin-top: 14px;
+}
+
+.nested-panel {
+  margin-top: 18px;
+}
+
+.managed-card-list {
+  margin-top: 22px;
+}
+
+.managed-card {
+  margin-top: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.managed-image {
+  width: 100%;
+  max-width: 300px;
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f1f1f1;
+}
+
+.empty-note { margin-top: 16px; }
+
+.admin-upload { margin-top: 18px; }
 
 /* Footer */
 .site-footer {
@@ -680,7 +727,7 @@ textarea { resize: vertical; }
   line-height: 1.9;
 }
 
-@media(max-width:900px) {
+@media(max-width: 900px) {
   .sidebar {
     width: 195px;
     padding: 20px 12px;
@@ -691,11 +738,11 @@ textarea { resize: vertical; }
     padding: 25px 22px;
   }
 
-  .stats { grid-template-columns: repeat(2,1fr); }
+  .stats { grid-template-columns: repeat(2, 1fr); }
   .twocol { grid-template-columns: 1fr; }
 }
 
-@media(max-width:600px) {
+@media(max-width: 600px) {
   .sidebar {
     position: fixed;
     inset: auto 0 0;
@@ -758,7 +805,13 @@ textarea { resize: vertical; }
     font-size: 11px;
   }
 
-  .studywrap > .center { gap: 10px; }
-  .previewgrid { grid-template-columns: repeat(3,1fr); }
+  .studywrap > .center {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .previewgrid { grid-template-columns: repeat(3, 1fr); }
   .loginbox { padding: 25px; }
+  .bookrow { flex-wrap: wrap; }
+  .studyhead { flex-wrap: wrap; }
 }
