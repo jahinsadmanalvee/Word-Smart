@@ -569,65 +569,67 @@ function App() {
             {shuffle && <span className="tag">SHUFFLED ORDER</span>}
 
             {current ? (
-              <div
-                className={'flashcard ' + (flipped ? 'flipped' : '')}
-                onTouchStart={e => {
-                  if (e.target.closest('.listen')) return;
-                  touchStart.current = e.touches[0].clientX;
-                }}
-                onTouchEnd={e => {
-                  if (e.target.closest('.listen')) {
+              <>
+                <div
+                  className={'flashcard ' + (flipped ? 'flipped' : '')}
+                  onTouchStart={e => {
+                    touchStart.current = e.touches[0].clientX;
+                  }}
+                  onTouchEnd={e => {
+                    if (touchStart.current == null) return;
+                    const dx = e.changedTouches[0].clientX - touchStart.current;
+                    if (Math.abs(dx) > 65) {
+                      dx < 0 ? next() : prev();
+                    }
                     touchStart.current = null;
-                    return;
-                  }
-                  if (touchStart.current == null) return;
-                  const dx = e.changedTouches[0].clientX - touchStart.current;
-                  if (Math.abs(dx) > 65) {
-                    dx < 0 ? next() : prev();
-                  }
-                  touchStart.current = null;
-                }}
-                onClick={e => {
-                  if (e.target.closest('.listen')) return;
-                  setFlipped(v => !v);
-                }}
-              >
-                {!flipped ? <>
-                  <span className="eyebrow">FRONT OF CARD</span>
-                  <h2>{current.word}</h2>
-                  <button
-                    type="button"
-                    className="listen"
-                    onPointerDown={e => e.stopPropagation()}
-                    onTouchStart={e => {
-                      e.stopPropagation();
-                      touchStart.current = null;
-                    }}
-                    onTouchEnd={e => e.stopPropagation()}
-                    onClick={e => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      speak();
-                    }}
-                  >
-                    <Volume2 /> Listen Pronunciation
-                  </button>
-                  <small>American pronunciation</small>
-                  <small>Tap card to flip · Swipe to navigate</small>
-                </> : <>
-                  <span className="eyebrow">BACK OF CARD</span>
-                  {current.back_image_url ? (
-                    <img className="backimg" src={current.back_image_url} alt={`${current.word} flashcard back`} />
+                  }}
+                  onClick={() => setFlipped(v => !v)}
+                >
+                  {!flipped ? (
+                    <>
+                      <span className="eyebrow">FRONT OF CARD</span>
+                      <h2>{current.word}</h2>
+                      <small>Tap card to flip · Swipe to navigate</small>
+                    </>
                   ) : (
-                    <div className="samplemeaning">
-                      <h3>{current.word}</h3>
-                      <p>{current.meaning || 'Your uploaded back-side image will appear here.'}</p>
-                      {current.example && <i>{current.example}</i>}
-                    </div>
+                    <>
+                      <span className="eyebrow">BACK OF CARD</span>
+
+                      {current.back_image_url ? (
+                        <img
+                          className="backimg"
+                          src={current.back_image_url}
+                          alt={`${current.word} flashcard back`}
+                        />
+                      ) : (
+                        <div className="samplemeaning">
+                          <h3>{current.word}</h3>
+                          <p>{current.meaning || 'Your uploaded back-side image will appear here.'}</p>
+                          {current.example && <i>{current.example}</i>}
+                        </div>
+                      )}
+
+                      <small>Tap card to return</small>
+                    </>
                   )}
-                  <small>Tap card to return</small>
-                </>}
-              </div>
+                </div>
+
+                {!flipped && (
+                  <div className="listen-row">
+                    <button
+                      type="button"
+                      className="listen"
+                      onClick={e => {
+                        e.preventDefault();
+                        speak();
+                      }}
+                    >
+                      <Volume2 /> Listen Pronunciation
+                    </button>
+                    <small>American pronunciation</small>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="flashcard"><h2>No cards in this section</h2></div>
             )}
@@ -733,6 +735,11 @@ function App() {
             </form>
           </div>
         )}
+
+        <footer className="site-footer">
+          <div>Developed by: Jahin Sadman Alvee</div>
+          <div>© 2026 · All rights reserved</div>
+        </footer>
       </main>
     </div>
   );
