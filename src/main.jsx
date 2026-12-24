@@ -1,4 +1,3 @@
-
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
@@ -88,6 +87,23 @@ async function compressImage(file) {
   });
 }
 
+// Extract the Storage object path from a public Supabase image URL.
+function getStoragePath(imageUrl) {
+  if (!imageUrl) return null;
+
+  try {
+    const pathname = new URL(imageUrl).pathname;
+    const marker = '/flashcard-backs/';
+    const position = pathname.indexOf(marker);
+
+    if (position === -1) return null;
+
+    return decodeURIComponent(pathname.slice(position + marker.length));
+  } catch {
+    return null;
+  }
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -113,6 +129,14 @@ function App() {
   const [targetSection, setTargetSection] = useState('Section 1');
   const [ocrStatus, setOcrStatus] = useState('');
 
+  // Section and flashcard management states.
+  const [manageBook, setManageBook] = useState('Word Smart 1');
+  const [manageSection, setManageSection] = useState('');
+  const [managedEdits, setManagedEdits] = useState({});
+  const [managedFiles, setManagedFiles] = useState({});
+  const [renameValue, setRenameValue] = useState('');
+  const [moveBook, setMoveBook] = useState('Word Smart 2');
+
   const touchStart = useRef(null);
   const isAdmin = profile?.role === 'admin';
 
@@ -133,7 +157,16 @@ function App() {
   }, [session]);
 
   async function loadData() {
-    const { data: c } = await supabase.from('flashcards').select('*').order('created_at');
+    const { data: c, error: cardError } = await supabase
+      .from('flashcards')
+      .select('*')
+      .order('created_at');
+
+    if (cardError) {
+      setMessage(cardError.message);
+      return;
+    }
+
     setCards(c || []);
 
     const { data: p } = await supabase.from('user_progress').select('*').eq('user_id', session.user.id);
@@ -145,7 +178,9 @@ function App() {
     const { data: b } = await supabase.from('bookmarks').select('card_id').eq('user_id', session.user.id);
     setBookmarks((b || []).map(x => x.card_id));
 
-    const { data: cs } = await supabase.from('custom_sections').select('id,name,custom_section_cards(card_id,position)').order('created_at');
+    const { data: cs } = await supabase.from('custom_sections')
+      .select('id,name,custom_section_cards(card_id,position)')
+      .order('created_at');
     setCustom(cs || []);
   }
 
@@ -156,6 +191,44 @@ function App() {
   const unseen = Math.max(0, allCards.length - mastered - againCount);
   const pct = allCards.length ? Math.round(mastered / allCards.length * 100) : 0;
   const current = deck[index] || null;
+
+  // Available books and sections for the admin manager.
+  const availableBooks = useMemo(
+    () => ['Word Smart 1', 'Word Smart 2'],
+    []
+  );
+
+  const managedSections = useMemo(
+    () => [...new Set(
+      allCards
+        .filter(c => c.book === manageBook)
+        .map(c => c.section)
+        .filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    [allCards, manageBook]
+  );
+
+  const managedCards = useMemo(
+    () => allCards.filter(c => c.book === manageBook && c.section === manageSection),
+    [allCards, manageBook, manageSection]
+  );
+
+  useEffect(() => {
+    if (!managedSections.length) {
+      if (manageSection !== '') setManageSection('');
+      return;
+    }
+
+    if (!managedSections.includes(manageSection)) {
+      setManageSection(managedSections[0]);
+    }
+  }, [managedSections, manageSection]);
+
+  useEffect(() => {
+    setRenameValue(manageSection || '');
+    setManagedEdits({});
+    setManagedFiles({});
+  }, [manageBook, manageSection]);
 
   function startStudy(b = book, s = section, mode = 'normal') {
     setBook(b);
@@ -460,6 +533,285 @@ function App() {
     setBusy(false);
   }
 
+  // Update a word or replace its back-side image.
+  function changeManagedWord(id, value) {
+    setManagedEdits(current => ({
+      ...current,
+      [id]: value
+    }));
+  }
+
+  function changeManagedFile(id, file) {
+    setManagedFiles(current => ({
+      ...current,
+      [id]: file || null
+    }));
+  }
+
+  async function saveManagedCard(card) {
+    if (!isAdmin || !supabase || busy) return;
+
+    const newWord = (managedEdits[card.id] ?? card.word).trim();
+    const newFile = managedFiles[card.id];
+
+    if (!newWord) {
+      setMessage('শব্দের ঘর খালি রাখা যাবে না।');
+      return;
+    }
+
+    if (newWord === card.word && !newFile) {
+      setMessage('কোনো পরিবর্তন করা হয়নি।');
+      return;
+    }
+
+    setBusy(true);
+    setMessage('');
+
+    let newImageUrl = card.back_image_url || '';
+    let uploadedPath = null;
+
+    try {
+      if (newFile) {
+        const compressed = await compressImage(newFile);
+        uploadedPath = `${crypto.randomUUID()}-${compressed.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+
+        const uploadResult = await supabase.storage
+          .from('flashcard-backs')
+          .upload(uploadedPath, compressed, {
+            contentType: compressed.type,
+            cacheControl: '3600',
+            upsert: false
+          });
+
+        if (uploadResult.error) throw uploadResult.error;
+
+        const { data: publicData } = supabase.storage
+          .from('flashcard-backs')
+          .getPublicUrl(uploadedPath);
+
+        newImageUrl = publicData.publicUrl;
+      }
+
+      const { error } = await supabase
+        .from('flashcards')
+        .update({
+          word: newWord,
+          back_image_url: newImageUrl
+        })
+        .eq('id', card.id);
+
+      if (error) throw error;
+
+      // Remove the previous image only if no other flashcard uses it.
+      if (newFile && card.back_image_url) {
+        await removeUnusedStorageImage(card.back_image_url);
+      }
+
+      setManagedEdits(current => {
+        const updated = { ...current };
+        delete updated[card.id];
+        return updated;
+      });
+
+      setManagedFiles(current => {
+        const updated = { ...current };
+        delete updated[card.id];
+        return updated;
+      });
+
+      await loadData();
+      setMessage(`"${newWord}" আপডেট হয়েছে।`);
+
+    } catch (error) {
+      // If the database update failed, remove the newly uploaded unused image.
+      if (uploadedPath) {
+        await supabase.storage.from('flashcard-backs').remove([uploadedPath]);
+      }
+
+      setMessage(error?.message || 'Flashcard আপডেট করা যায়নি।');
+
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Delete a Storage image only when no remaining flashcard refers to it.
+  async function removeUnusedStorageImage(imageUrl) {
+    if (!imageUrl || !supabase) return;
+
+    const path = getStoragePath(imageUrl);
+    if (!path) return;
+
+    const { data, error } = await supabase
+      .from('flashcards')
+      .select('id')
+      .eq('back_image_url', imageUrl)
+      .limit(1);
+
+    // If reference checking fails, keep the image rather than risk deleting a used file.
+    if (error || (data || []).length > 0) return;
+
+    const { error: storageError } = await supabase.storage
+      .from('flashcard-backs')
+      .remove([path]);
+
+    if (storageError) {
+      console.warn('Unused image could not be removed:', storageError.message);
+    }
+  }
+
+  // Rename every flashcard in the selected section.
+  async function renameManagedSection() {
+    if (!isAdmin || !supabase || busy || !manageSection) return;
+
+    const newName = renameValue.trim();
+
+    if (!newName) {
+      setMessage('নতুন Section-এর নাম লিখ।');
+      return;
+    }
+
+    if (newName === manageSection) {
+      setMessage('Section-এর নাম পরিবর্তন করা হয়নি।');
+      return;
+    }
+
+    const collision = allCards.some(
+      c => c.book === manageBook && c.section === newName
+    );
+
+    if (collision) {
+      setMessage('এই Book-এ একই নামে আরেকটি Section আছে।');
+      return;
+    }
+
+    if (!window.confirm(`"${manageSection}"-এর নাম "${newName}" করতে চাস?`)) return;
+
+    setBusy(true);
+
+    const { error } = await supabase
+      .from('flashcards')
+      .update({ section: newName })
+      .eq('book', manageBook)
+      .eq('section', manageSection);
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      await loadData();
+      setManageSection(newName);
+      setRenameValue(newName);
+      setMessage('Section-এর নাম পরিবর্তন হয়েছে।');
+    }
+
+    setBusy(false);
+  }
+
+  // Move the complete section to another book.
+  async function moveManagedSection() {
+    if (!isAdmin || !supabase || busy || !manageSection) return;
+
+    if (!moveBook || moveBook === manageBook) {
+      setMessage('অন্য একটি Book নির্বাচন কর।');
+      return;
+    }
+
+    const collision = allCards.some(
+      c => c.book === moveBook && c.section === manageSection
+    );
+
+    if (collision) {
+      setMessage(`"${moveBook}"-এ "${manageSection}" নামে Section আগে থেকেই আছে।`);
+      return;
+    }
+
+    if (!window.confirm(`"${manageSection}"-এর সব Flashcard "${moveBook}"-এ সরাতে চাস?`)) return;
+
+    setBusy(true);
+
+    const { error } = await supabase
+      .from('flashcards')
+      .update({ book: moveBook })
+      .eq('book', manageBook)
+      .eq('section', manageSection);
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      const movedSection = manageSection;
+      await loadData();
+      setManageBook(moveBook);
+      setManageSection(movedSection);
+      setMessage(`Section "${moveBook}"-এ Move হয়েছে।`);
+    }
+
+    setBusy(false);
+  }
+
+  // Delete all cards in a section, then remove images no longer used elsewhere.
+  async function deleteManagedSection() {
+    if (!isAdmin || !supabase || busy || !manageSection) return;
+
+    const sectionCards = allCards.filter(
+      c => c.book === manageBook && c.section === manageSection
+    );
+
+    if (!sectionCards.length) {
+      setMessage('এই Section-এ কোনো Flashcard নেই।');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `"${manageBook}" → "${manageSection}" মুছে ফেলতে চাস?\n\n` +
+      `${sectionCards.length}টি Flashcard Delete হবে। এই কাজ Undo করা যাবে না।`
+    );
+
+    if (!confirmed) return;
+
+    setBusy(true);
+    setMessage('');
+
+    const { data: deletedRows, error } = await supabase
+      .from('flashcards')
+      .delete()
+      .eq('book', manageBook)
+      .eq('section', manageSection)
+      .select('id,back_image_url');
+
+    if (error) {
+      setMessage('Section Delete করা যায়নি: ' + error.message);
+      setBusy(false);
+      return;
+    }
+
+    // Do not remove images unless Supabase confirms that all selected rows were deleted.
+    if (!deletedRows || deletedRows.length !== sectionCards.length) {
+      await loadData();
+      setMessage(
+        'Supabase সব Flashcard Delete হয়েছে বলে নিশ্চিত করেনি। নিরাপত্তার জন্য ছবিগুলো Delete করা হয়নি। Database permission বা delete policy পরীক্ষা কর।'
+      );
+      setBusy(false);
+      return;
+    }
+
+    const uniqueImageUrls = [
+      ...new Set(deletedRows.map(c => c.back_image_url).filter(Boolean))
+    ];
+
+    for (const imageUrl of uniqueImageUrls) {
+      await removeUnusedStorageImage(imageUrl);
+    }
+
+    setManagedEdits({});
+    setManagedFiles({});
+    setManageSection('');
+    setRenameValue('');
+
+    await loadData();
+    setMessage(`${deletedRows.length}টি Flashcard-সহ Section Delete হয়েছে।`);
+    setBusy(false);
+  }
+
   async function createCustom() {
     if (!supabase || !session) return;
 
@@ -612,7 +964,7 @@ function App() {
 
         {isAdmin && (
           <button onClick={() => setPage('admin')} className={page === 'admin' ? 'selected' : ''}>
-            <Plus />Add Flashcards
+            <Plus />Admin Management
           </button>
         )}
 
@@ -634,7 +986,7 @@ function App() {
                 books: 'My Books',
                 analytics: 'Progress Analytics',
                 custom: 'Custom Practice',
-                admin: 'Add Flashcards',
+                admin: 'Admin Management',
                 study: 'Flashcard Practice'
               })[page]}
             </h1>
@@ -1030,69 +1382,265 @@ function App() {
         )}
 
         {page === 'admin' && isAdmin && (
-          <div className="panel">
-            <h3>Bulk upload · Up to 25 cards</h3>
+          <>
+            {/* SECTION AND FLASHCARD MANAGER */}
+            <div className="panel">
+              <h3>Section & Flashcard Management</h3>
 
-            <p>
-              শুধু Back-side image আপলোড কর। OCR ছবির লেখা থেকে শব্দ বের করবে।
-              Save করার আগে শনাক্ত শব্দগুলো মিলিয়ে নে।
-            </p>
+              <p>
+                Book নির্বাচন করে Section বেছে নে। এরপর Section-এর নাম, Book এবং
+                প্রতিটি Flashcard-এর শব্দ ও ছবি পরিবর্তন করতে পারবি।
+              </p>
 
-            <form onSubmit={addBatch} className="uploadform">
-              <label>
-                Book
-                <select value={targetBook} onChange={e => setTargetBook(e.target.value)}>
-                  <option>Word Smart 1</option>
-                  <option>Word Smart 2</option>
-                </select>
-              </label>
+              <div className="uploadform">
+                <label>
+                  Select Book
+                  <select
+                    value={manageBook}
+                    disabled={busy}
+                    onChange={e => {
+                      setManageBook(e.target.value);
+                      setManageSection('');
+                    }}
+                  >
+                    {availableBooks.map(b => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                </label>
 
-              <label>
-                Section
-                <input value={targetSection} onChange={e => setTargetSection(e.target.value)} />
-              </label>
+                <label>
+                  Select Section
+                  <select
+                    value={manageSection}
+                    disabled={busy || !managedSections.length}
+                    onChange={e => setManageSection(e.target.value)}
+                  >
+                    {!managedSections.length && <option value="">No sections available</option>}
+                    {managedSections.map(s => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
 
-              <label>
-                Back-side images
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  disabled={busy}
-                  onChange={e => readImages(e.target.files)}
-                />
-                <small>{ocrItems.length} images selected · Maximum 25</small>
-              </label>
+              {manageSection && (
+                <>
+                  <div className="panel" style={{ marginTop: 18 }}>
+                    <h3>Rename Section</h3>
 
-              {ocrStatus && <p>{ocrStatus}</p>}
-
-              {ocrItems.length > 0 && (
-                <div className="previewgrid">
-                  {ocrItems.map((item, i) => (
-                    <div key={item.id} style={{ minWidth: 0 }}>
-                      <img src={item.preview} alt={`Image ${i + 1}`} />
-
-                      <small>Image {i + 1} · Detected word</small>
-
+                    <label>
+                      New Section Name
                       <input
-                        value={item.word}
-                        onChange={e => changeWord(item.id, e.target.value)}
-                        placeholder="OCR could not detect; type it here"
+                        value={renameValue}
+                        disabled={busy}
+                        onChange={e => setRenameValue(e.target.value)}
+                        placeholder="Enter new section name"
                       />
+                    </label>
 
-                      <button type="button" className="light" onClick={() => removeImage(item.id)}>
-                        <Trash2 size={14} /> Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                    <button
+                      className="primary"
+                      type="button"
+                      disabled={busy || !renameValue.trim() || renameValue.trim() === manageSection}
+                      onClick={renameManagedSection}
+                    >
+                      Rename Section
+                    </button>
+                  </div>
+
+                  <div className="panel" style={{ marginTop: 14 }}>
+                    <h3>Move Section to Another Book</h3>
+
+                    <label>
+                      Destination Book
+                      <select
+                        value={moveBook}
+                        disabled={busy}
+                        onChange={e => setMoveBook(e.target.value)}
+                      >
+                        {availableBooks.filter(b => b !== manageBook).map(b => (
+                          <option key={b} value={b}>{b}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy || !moveBook || moveBook === manageBook}
+                      onClick={moveManagedSection}
+                    >
+                      Move Entire Section
+                    </button>
+                  </div>
+
+                  <div className="panel" style={{ marginTop: 14 }}>
+                    <h3>Delete Entire Section</h3>
+                    <p>
+                      এই Section-এর সব Flashcard Delete হবে। অন্য Section-এ ব্যবহৃত
+                      ছবি Delete করা হবে না।
+                    </p>
+
+                    <button
+                      type="button"
+                      className="amber"
+                      disabled={busy}
+                      onClick={deleteManagedSection}
+                    >
+                      <Trash2 size={16} /> Delete Section
+                    </button>
+                  </div>
+
+                  <div style={{ marginTop: 22 }}>
+                    <h3>
+                      {manageBook} · {manageSection}
+                    </h3>
+
+                    <p>{managedCards.length} Flashcards</p>
+
+                    {managedCards.map(card => (
+                      <div
+                        key={card.id}
+                        className="panel"
+                        style={{
+                          marginTop: 14,
+                          display: 'grid',
+                          gap: 12
+                        }}
+                      >
+                        <div className="bookrow">
+                          <b>Flashcard</b>
+                          <small>{card.id}</small>
+                        </div>
+
+                        {card.back_image_url ? (
+                          <img
+                            src={card.back_image_url}
+                            alt={`${card.word} back`}
+                            style={{
+                              width: '100%',
+                              maxWidth: 300,
+                              maxHeight: 260,
+                              objectFit: 'contain',
+                              borderRadius: 10,
+                              background: '#f1f1f1'
+                            }}
+                          />
+                        ) : (
+                          <p>No image uploaded for this card.</p>
+                        )}
+
+                        <label>
+                          Word
+                          <input
+                            value={managedEdits[card.id] ?? card.word}
+                            disabled={busy}
+                            onChange={e => changeManagedWord(card.id, e.target.value)}
+                          />
+                        </label>
+
+                        <label>
+                          Replace Back-side Image
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={busy}
+                            onChange={e => changeManagedFile(card.id, e.target.files?.[0] || null)}
+                          />
+                          {managedFiles[card.id] && (
+                            <small>
+                              Selected: {managedFiles[card.id].name}
+                            </small>
+                          )}
+                        </label>
+
+                        <button
+                          type="button"
+                          className="primary"
+                          disabled={busy}
+                          onClick={() => saveManagedCard(card)}
+                        >
+                          {busy ? 'Saving…' : 'Save Flashcard'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
 
-              <button className="primary" disabled={busy || !ocrItems.length}>
-                <Upload /> {busy ? 'Processing…' : 'Save batch'}
-              </button>
-            </form>
-          </div>
+              {!managedSections.length && (
+                <p style={{ marginTop: 16 }}>
+                  এই Book-এ এখনো কোনো Section নেই।
+                </p>
+              )}
+            </div>
+
+            {/* EXISTING BULK UPLOAD / OCR SYSTEM */}
+            <div className="panel" style={{ marginTop: 18 }}>
+              <h3>Bulk upload · Up to 25 cards</h3>
+
+              <p>
+                শুধু Back-side image আপলোড কর। OCR ছবির লেখা থেকে শব্দ বের করবে।
+                Save করার আগে শনাক্ত শব্দগুলো মিলিয়ে নে।
+              </p>
+
+              <form onSubmit={addBatch} className="uploadform">
+                <label>
+                  Book
+                  <select value={targetBook} onChange={e => setTargetBook(e.target.value)}>
+                    <option>Word Smart 1</option>
+                    <option>Word Smart 2</option>
+                  </select>
+                </label>
+
+                <label>
+                  Section
+                  <input value={targetSection} onChange={e => setTargetSection(e.target.value)} />
+                </label>
+
+                <label>
+                  Back-side images
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={busy}
+                    onChange={e => readImages(e.target.files)}
+                  />
+                  <small>{ocrItems.length} images selected · Maximum 25</small>
+                </label>
+
+                {ocrStatus && <p>{ocrStatus}</p>}
+
+                {ocrItems.length > 0 && (
+                  <div className="previewgrid">
+                    {ocrItems.map((item, i) => (
+                      <div key={item.id} style={{ minWidth: 0 }}>
+                        <img src={item.preview} alt={`Image ${i + 1}`} />
+
+                        <small>Image {i + 1} · Detected word</small>
+
+                        <input
+                          value={item.word}
+                          onChange={e => changeWord(item.id, e.target.value)}
+                          placeholder="OCR could not detect; type it here"
+                        />
+
+                        <button type="button" className="light" onClick={() => removeImage(item.id)}>
+                          <Trash2 size={14} /> Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <button className="primary" disabled={busy || !ocrItems.length}>
+                  <Upload /> {busy ? 'Processing…' : 'Save batch'}
+                </button>
+              </form>
+            </div>
+          </>
         )}
 
         <footer className="site-footer">
