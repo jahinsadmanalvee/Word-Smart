@@ -127,7 +127,7 @@ function App() {
     setFlipped(false);
   }
 
-  // Android-friendly pronunciation
+  // Android-compatible pronunciation
   function speak() {
     const word = String(current?.word || '').trim();
     if (!word) return;
@@ -142,32 +142,27 @@ function App() {
     try {
       synth.cancel();
 
-      const utterance = new SpeechSynthesisUtterance(word);
+      const utterance = new window.SpeechSynthesisUtterance(word);
       utterance.lang = 'en-US';
       utterance.rate = 0.88;
       utterance.pitch = 1;
 
-      const voices = synth.getVoices();
-      const englishVoice =
+      const voices = synth.getVoices() || [];
+      const voice =
         voices.find(v => /^en-US$/i.test(v.lang)) ||
-        voices.find(v => /^en[-_]US/i.test(v.lang)) ||
         voices.find(v => /^en/i.test(v.lang));
 
-      if (englishVoice) {
-        utterance.voice = englishVoice;
-      }
+      if (voice) utterance.voice = voice;
 
       utterance.onstart = () => setMessage('');
-
       utterance.onerror = event => {
         setMessage(`ভয়েস চালানো যায়নি (${event.error || 'unknown'}).`);
       };
 
       synth.resume();
       synth.speak(utterance);
-
     } catch (error) {
-      setMessage('ভয়েস চালানো যায়নি: ' + (error?.message || 'Text-to-Speech error'));
+      setMessage('ভয়েস চালানো যায়নি: ' + (error?.message || 'TTS error'));
     }
   }
 
@@ -576,8 +571,15 @@ function App() {
             {current ? (
               <div
                 className={'flashcard ' + (flipped ? 'flipped' : '')}
-                onTouchStart={e => { touchStart.current = e.touches[0].clientX; }}
+                onTouchStart={e => {
+                  if (e.target.closest('.listen')) return;
+                  touchStart.current = e.touches[0].clientX;
+                }}
                 onTouchEnd={e => {
+                  if (e.target.closest('.listen')) {
+                    touchStart.current = null;
+                    return;
+                  }
                   if (touchStart.current == null) return;
                   const dx = e.changedTouches[0].clientX - touchStart.current;
                   if (Math.abs(dx) > 65) {
@@ -585,12 +587,29 @@ function App() {
                   }
                   touchStart.current = null;
                 }}
-                onClick={() => setFlipped(v => !v)}
+                onClick={e => {
+                  if (e.target.closest('.listen')) return;
+                  setFlipped(v => !v);
+                }}
               >
                 {!flipped ? <>
                   <span className="eyebrow">FRONT OF CARD</span>
                   <h2>{current.word}</h2>
-                  <button className="listen" onClick={e => { e.stopPropagation(); speak(); }}>
+                  <button
+                    type="button"
+                    className="listen"
+                    onPointerDown={e => e.stopPropagation()}
+                    onTouchStart={e => {
+                      e.stopPropagation();
+                      touchStart.current = null;
+                    }}
+                    onTouchEnd={e => e.stopPropagation()}
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      speak();
+                    }}
+                  >
                     <Volume2 /> Listen Pronunciation
                   </button>
                   <small>American pronunciation</small>
