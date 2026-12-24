@@ -44,6 +44,50 @@ if ('speechSynthesis' in window) {
   populateVoices();
 }
 
+// Compress images before OCR and Supabase upload.
+async function compressImage(file) {
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 1200;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  if (!ctx) {
+    bitmap.close?.();
+    throw new Error('ছবি কমপ্রেস করা যাচ্ছে না।');
+  }
+
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close?.();
+
+  const toBlob = (type, quality) =>
+    new Promise(resolve => canvas.toBlob(resolve, type, quality));
+
+  let blob = await toBlob('image/webp', 0.78);
+
+  if (!blob || blob.type !== 'image/webp') {
+    blob = await toBlob('image/jpeg', 0.82);
+  }
+
+  if (!blob) {
+    throw new Error('ছবি কমপ্রেস করা যায়নি।');
+  }
+
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'flashcard';
+  const extension = blob.type === 'image/webp' ? 'webp' : 'jpg';
+
+  return new File([blob], `${baseName}.${extension}`, {
+    type: blob.type,
+    lastModified: Date.now()
+  });
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -152,7 +196,6 @@ function App() {
   }
 
   // Pronunciation: use native browser Text-to-Speech on Android and desktop.
-  // Refresh the voice list before speaking because Android may load voices late.
   function speak() {
     const word = String(current?.word || '').trim();
     if (!word) return;
@@ -300,6 +343,7 @@ function App() {
     setMessage(error?.message || 'Check your email to confirm your account.');
   }
 
+  // Read images one by one. Compress before OCR.
   async function readImages(files) {
     const selected = Array.from(files || []);
 
@@ -323,14 +367,15 @@ function App() {
       for (let i = 0; i < selected.length; i++) {
         setOcrStatus(`ছবি ${i + 1}/${selected.length} থেকে শব্দ পড়ছি…`);
 
-        const { data } = await worker.recognize(selected[i]);
+        const compressedFile = await compressImage(selected[i]);
+        const { data } = await worker.recognize(compressedFile);
 
         results.push({
           id: `${Date.now()}-${i}`,
-          file: selected[i],
+          file: compressedFile,
           word: pickWord(data.text),
           rawText: data.text || '',
-          preview: URL.createObjectURL(selected[i])
+          preview: URL.createObjectURL(compressedFile)
         });
 
         setOcrItems([...results]);
@@ -360,6 +405,7 @@ function App() {
     });
   }
 
+  // Upload already-compressed files to Supabase Storage.
   async function addBatch(e) {
     e.preventDefault();
 
@@ -376,7 +422,11 @@ function App() {
       const f = item.file;
       const path = `${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
-      const up = await supabase.storage.from('flashcard-backs').upload(path, f);
+      const up = await supabase.storage.from('flashcard-backs').upload(path, f, {
+        contentType: f.type,
+        cacheControl: '3600',
+        upsert: false
+      });
 
       if (up.error) {
         setMessage(up.error.message);
