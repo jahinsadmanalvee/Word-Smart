@@ -1,4 +1,3 @@
-
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
@@ -205,23 +204,39 @@ function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Pagination যুক্ত loadData: সব Flashcard একসঙ্গে লোড করবে
   async function loadData(activeSession = session) {
     if (!supabase) {
       setMessage('Supabase configuration পাওয়া যায়নি।');
       return;
     }
 
-    const { data: cardData, error: cardError } = await supabase
-      .from('flashcards')
-      .select('*')
-      .order('created_at');
+    const pageSize = 1000;
+    let allCardData = [];
+    let from = 0;
 
-    if (cardError) {
-      setMessage('Flashcard load করা যায়নি: ' + cardError.message);
-      return;
+    while (true) {
+      const { data: cardData, error: cardError } = await supabase
+        .from('flashcards')
+        .select('*')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + pageSize - 1);
+
+      if (cardError) {
+        setMessage('Flashcard load করা যায়নি: ' + cardError.message);
+        return;
+      }
+
+      const rows = cardData || [];
+      allCardData = allCardData.concat(rows);
+
+      if (rows.length < pageSize) break;
+
+      from += pageSize;
     }
 
-    setCards(cardData || []);
+    setCards(allCardData);
 
     if (activeSession) {
       const { data: p, error: progressError } = await supabase
@@ -237,7 +252,11 @@ function App() {
         });
 
         setProgress(map);
-        setAgain((p || []).filter(x => x.status === 'again').map(x => x.card_id));
+        setAgain(
+          (p || [])
+            .filter(x => x.status === 'again')
+            .map(x => x.card_id)
+        );
       }
 
       const { data: b, error: bookmarkError } = await supabase
@@ -255,13 +274,18 @@ function App() {
         .eq('user_id', activeSession.user.id)
         .order('created_at');
 
-      if (!customError) setCustom(cs || []);
+      if (!customError) {
+        setCustom(cs || []);
+      }
     } else {
       const localProgress = readStore(PROGRESS_KEY, {});
 
       setProgress(localProgress);
+
       setAgain(
-        Object.keys(localProgress).filter(id => localProgress[id] === 'again')
+        Object.keys(localProgress).filter(
+          id => localProgress[id] === 'again'
+        )
       );
 
       setBookmarks(readStore(BOOKMARK_KEY, []));
@@ -2141,7 +2165,7 @@ function App() {
                 ))}
               </div>
             </>}
-            
+
             {!managedSections.length && (
               <p className="empty-note">
                 এই Book-এ এখনো কোনো Section নেই।
