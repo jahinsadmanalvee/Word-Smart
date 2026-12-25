@@ -1,19 +1,15 @@
-
 {
-  "id": "/Word-Smart/",
+  "id": "./",
   "name": "Word Smart",
   "short_name": "Word Smart",
   "description": "Learn and practice all vocabulary from Word Smart 1 and Word Smart 2.",
-  "start_url": "/Word-Smart/",
-  "scope": "/Word-Smart/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f5f7fb",
   "theme_color": "#172554",
-  "categories": [
-    "education",
-    "productivity"
-  ],
+  "categories": ["education", "productivity"],
   "prefer_related_applications": false,
   "icons": [
     {
