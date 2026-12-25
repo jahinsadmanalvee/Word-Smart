@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
@@ -5,7 +6,7 @@ import { createWorker } from 'tesseract.js';
 import {
   Home, BookOpen, Plus, Bookmark, BarChart3, Volume2, Shuffle,
   ChevronLeft, ChevronRight, Check, RotateCcw, LogOut, Upload,
-  Trash2, ArrowLeft, Star, Lock, X
+  Trash2, ArrowLeft, Star, Lock, X, CheckCircle2, BookOpenCheck
 } from 'lucide-react';
 import './style.css';
 
@@ -140,7 +141,6 @@ function App() {
   const [again, setAgain] = useState([]);
   const [custom, setCustom] = useState(() => readStore(CUSTOM_KEY, []));
 
-  // Custom Practice creation settings
   const [customName, setCustomName] = useState('');
   const [customWordCount, setCustomWordCount] = useState('25');
 
@@ -149,6 +149,13 @@ function App() {
   const [flipped, setFlipped] = useState(false);
   const [shuffle, setShuffle] = useState(false);
   const [history, setHistory] = useState(readHistory);
+
+  // Practice Completion Screen state
+  const [originalDeck, setOriginalDeck] = useState([]);
+  const [practiceResults, setPracticeResults] = useState({});
+  const [completed, setCompleted] = useState(false);
+  const [practiceReturnPage, setPracticeReturnPage] = useState('books');
+  const [isReviewingMissed, setIsReviewingMissed] = useState(false);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -171,7 +178,6 @@ function App() {
   const isAdmin = profile?.role === 'admin';
   const current = deck[index] || null;
 
-  // ID number বা string যেভাবেই আসুক, একই ID হিসেবে গণ্য হবে।
   function sameId(a, b) {
     return a != null && b != null && String(a) === String(b);
   }
@@ -196,7 +202,6 @@ function App() {
     };
 
     window.addEventListener('popstate', handlePopState);
-
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
@@ -297,7 +302,6 @@ function App() {
           .maybeSingle();
 
         if (!mounted) return;
-
         setProfile(p || { role: 'user' });
       } else {
         setProfile(null);
@@ -367,7 +371,7 @@ function App() {
     setManagedFiles({});
   }, [manageBook, manageSection]);
 
-  // Custom Practice-এর ID নয়, আসল Section Name দেখাবে।
+  // সব ধরনের Practice-এর জন্য একই Completion System
   function startStudy(b = book, s = section, mode = 'normal') {
     setBook(b);
 
@@ -376,11 +380,11 @@ function App() {
 
     if (mode === 'again') {
       d = allCards.filter(c => again.some(id => sameId(id, c.id)));
+      displaySection = 'Study Again';
     }
 
     if (mode === 'custom') {
       const customSection = custom.find(x => sameId(x.id, s));
-
       displaySection = customSection?.name || 'Custom Practice';
 
       const ids = (customSection?.custom_section_cards || [])
@@ -393,27 +397,45 @@ function App() {
         .filter(Boolean);
     }
 
-    setSection(displaySection);
-
     const shouldShuffle = mode === 'shuffle';
 
     if (shouldShuffle) {
       d = [...d].sort(() => Math.random() - 0.5);
     }
 
+    setSection(displaySection);
     setShuffle(shouldShuffle);
     setDeck(d);
+    setOriginalDeck(d);
+    setPracticeResults({});
+    setCompleted(false);
+    setIsReviewingMissed(false);
     setIndex(0);
     setFlipped(false);
+    setPracticeReturnPage(page === 'study' ? practiceReturnPage : page);
     navigate('study');
   }
 
+  // Next বা Swipe করলে বর্তমান শব্দ Skipped হবে।
   function next() {
-    setIndex(i => Math.min(i + 1, Math.max(0, deck.length - 1)));
+    if (!current || completed) return;
+
+    setPracticeResults(results => ({
+      ...results,
+      [String(current.id)]: results[String(current.id)] || 'skipped'
+    }));
+
     setFlipped(false);
+
+    if (index >= deck.length - 1) {
+      setCompleted(true);
+    } else {
+      setIndex(i => i + 1);
+    }
   }
 
   function prev() {
+    if (index <= 0 || completed) return;
     setIndex(i => Math.max(0, i - 1));
     setFlipped(false);
   }
@@ -488,14 +510,15 @@ function App() {
   }
 
   async function mark(status) {
-    if (!current) return;
+    if (!current || completed) return;
 
-    saveHistory(current, status);
+    const markedCard = current;
+    saveHistory(markedCard, status);
 
-    if (supabase && session && !String(current.id).startsWith('demo')) {
+    if (supabase && session && !String(markedCard.id).startsWith('demo')) {
       const { error } = await supabase.from('user_progress').upsert({
         user_id: session.user.id,
-        card_id: current.id,
+        card_id: markedCard.id,
         status,
         updated_at: new Date().toISOString()
       }, {
@@ -507,19 +530,87 @@ function App() {
 
     setProgress(p => ({
       ...p,
-      [current.id]: status
+      [markedCard.id]: status
     }));
 
     setAgain(a => status === 'again'
-      ? [...new Map([...a, current.id].map(id => [String(id), id])).values()]
-      : a.filter(x => !sameId(x, current.id))
+      ? [...new Map([...a, markedCard.id].map(id => [String(id), id])).values()]
+      : a.filter(x => !sameId(x, markedCard.id))
     );
 
-    next();
+    setPracticeResults(results => ({
+      ...results,
+      [String(markedCard.id)]: status
+    }));
+
+    setFlipped(false);
+
+    if (index >= deck.length - 1) {
+      setCompleted(true);
+    } else {
+      setIndex(i => i + 1);
+    }
   }
 
-  // FIX: Number ID এবং String ID-এর mismatch হবে না।
-  // Duplicate bookmark থাকলে সেটিকে Error হিসেবে দেখানো হবে না।
+  const completionCounts = useMemo(() => {
+    const values = originalDeck.map(card =>
+      practiceResults[String(card.id)] || 'skipped'
+    );
+
+    return {
+      learned: values.filter(x => x === 'mastered').length,
+      again: values.filter(x => x === 'again').length,
+      skipped: values.filter(x => x === 'skipped').length
+    };
+  }, [originalDeck, practiceResults]);
+
+  const missedCards = useMemo(
+    () => originalDeck.filter(card =>
+      ['again', 'skipped'].includes(practiceResults[String(card.id)])
+    ),
+    [originalDeck, practiceResults]
+  );
+
+  function restartPractice() {
+    setDeck([...originalDeck]);
+    setPracticeResults({});
+    setIndex(0);
+    setFlipped(false);
+    setCompleted(false);
+    setIsReviewingMissed(false);
+  }
+
+  function reviewMissedWords() {
+    if (!missedCards.length) return;
+
+    setDeck([...missedCards]);
+    setOriginalDeck([...missedCards]);
+    setPracticeResults({});
+    setIndex(0);
+    setFlipped(false);
+    setCompleted(false);
+    setIsReviewingMissed(true);
+    setShuffle(false);
+  }
+
+  function backToSections() {
+    setCompleted(false);
+    setFlipped(false);
+    navigate(practiceReturnPage || 'books');
+  }
+
+  function shuffleCurrentDeck() {
+    if (!deck.length || completed) return;
+
+    const shuffled = [...deck].sort(() => Math.random() - 0.5);
+    setDeck(shuffled);
+    setOriginalDeck(shuffled);
+    setPracticeResults({});
+    setIndex(0);
+    setFlipped(false);
+    setShuffle(true);
+  }
+
   async function toggleBookmark(id) {
     if (id == null) return;
 
@@ -552,8 +643,6 @@ function App() {
             card_id: id
           });
 
-        // PostgreSQL duplicate key error (23505) হলে
-        // Bookmark আগেই আছে—এটিকে সফল হিসেবেই ধরা হবে।
         if (error && error.code !== '23505') {
           setMessage('Bookmark করা যায়নি: ' + error.message);
           await loadData(session);
@@ -613,7 +702,6 @@ function App() {
 
     try {
       worker = await createWorker('eng');
-
       const results = [];
 
       for (let i = 0; i < selected.length; i++) {
@@ -653,9 +741,7 @@ function App() {
   function removeImage(id) {
     setOcrItems(a => {
       const removed = a.find(x => x.id === id);
-
       if (removed) URL.revokeObjectURL(removed.preview);
-
       return a.filter(x => x.id !== id);
     });
   }
@@ -678,7 +764,6 @@ function App() {
 
     for (const item of ocrItems) {
       const f = item.file;
-
       const path = `${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
       const up = await supabase.storage.from('flashcard-backs').upload(path, f, {
@@ -710,14 +795,11 @@ function App() {
     }
 
     setMessage(`${ocrItems.length}টি Flashcard আপলোড হয়েছে।`);
-
     ocrItems.forEach(x => URL.revokeObjectURL(x.preview));
-
     setOcrItems([]);
     setOcrStatus('');
 
     await loadData(session);
-
     setBusy(false);
   }
 
@@ -739,7 +821,6 @@ function App() {
     if (!imageUrl || !supabase) return;
 
     const path = getStoragePath(imageUrl);
-
     if (!path) return;
 
     const { data, error } = await supabase.from('flashcards')
@@ -821,7 +902,6 @@ function App() {
       });
 
       await loadData(session);
-
       setMessage(`"${newWord}" আপডেট হয়েছে।`);
     } catch (error) {
       if (uploadedPath) {
@@ -906,9 +986,7 @@ function App() {
       setMessage(error.message);
     } else {
       const movedSection = manageSection;
-
       await loadData(session);
-
       setManageBook(moveBook);
       setManageSection(movedSection);
       setMessage(`Section "${moveBook}"-এ Move হয়েছে।`);
@@ -953,11 +1031,9 @@ function App() {
 
     if (!deletedRows || deletedRows.length !== sectionCards.length) {
       await loadData(session);
-
       setMessage(
         'Supabase সব Flashcard Delete হয়েছে বলে নিশ্চিত করেনি। ছবিগুলো নিরাপত্তার জন্য রাখা হয়েছে।'
       );
-
       setBusy(false);
       return;
     }
@@ -976,15 +1052,10 @@ function App() {
     setRenameValue('');
 
     await loadData(session);
-
     setMessage(`${deletedRows.length}টি Flashcard-সহ Section Delete হয়েছে।`);
-
     setBusy(false);
   }
 
-  // Custom Practice:
-  // 10, 15 অথবা 25 শব্দ বেছে নেওয়া যাবে।
-  // অবশিষ্ট শব্দ কম থাকলে সবগুলো দিয়েই Section তৈরি হবে।
   async function createCustom(e) {
     e?.preventDefault();
 
@@ -1006,14 +1077,12 @@ function App() {
       return;
     }
 
-    // সব Custom Section-এ আগে থেকে থাকা শব্দের ID।
     const assignedIds = new Set(
       custom.flatMap(s =>
         (s.custom_section_cards || []).map(x => String(x.card_id))
       )
     );
 
-    // Duplicate Bookmark ও Number/String mismatch এড়ানো।
     const uniqueBookmarks = [
       ...new Map(
         bookmarks
@@ -1022,7 +1091,6 @@ function App() {
       ).values()
     ];
 
-    // আগে কোনো Custom Section-এ রাখা হয়নি এমন Bookmark।
     const available = uniqueBookmarks.filter(
       id => !assignedIds.has(String(id))
     );
@@ -1032,7 +1100,6 @@ function App() {
       return;
     }
 
-    // অবশিষ্ট শব্দ নির্বাচিত সংখ্যার চেয়ে কম হলে সবগুলো নেওয়া হবে।
     const ids = available.slice(0, count);
 
     if (supabase && session) {
@@ -1063,7 +1130,6 @@ function App() {
         );
 
       if (insertError) {
-        // শব্দ যোগ করতে ব্যর্থ হলে খালি Section রেখে দেওয়া হবে না।
         await supabase.from('custom_sections')
           .delete()
           .eq('id', data.id)
@@ -1075,10 +1141,8 @@ function App() {
       }
 
       await loadData(session);
-
       setCustomName('');
       setMessage(`"${name}" তৈরি হয়েছে। ${ids.length}টি শব্দ যোগ হয়েছে।`);
-
       setBusy(false);
     } else {
       const localSection = {
@@ -1092,7 +1156,6 @@ function App() {
 
       setCustom(c => [...c, localSection]);
       setCustomName('');
-
       setMessage(`"${name}" তৈরি হয়েছে। ${ids.length}টি শব্দ যোগ হয়েছে।`);
     }
   }
@@ -1122,7 +1185,6 @@ function App() {
     }
 
     await loadData(session);
-
     setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে।');
   }
 
@@ -1159,7 +1221,6 @@ function App() {
     }
 
     await loadData(session);
-
     setMessage('Custom Section মুছে ফেলা হয়েছে। Bookmark করা শব্দগুলো অক্ষত আছে।');
   }
 
@@ -1172,7 +1233,6 @@ function App() {
     [allCards, book]
   );
 
-  // Available Bookmark count
   const assignedBookmarkIds = new Set(
     custom.flatMap(s =>
       (s.custom_section_cards || []).map(x => String(x.card_id))
@@ -1249,7 +1309,6 @@ function App() {
         <header>
           <div>
             <span className="eyebrow">VOCABULARY LEARNSPACE</span>
-
             <h1>
               {({
                 home: 'Dashboard',
@@ -1288,7 +1347,6 @@ function App() {
               </button>
 
               <div className="logo">WORD <b>SMART</b></div>
-
               <h1>Admin sign in</h1>
               <p>শুধু Admin account দিয়ে Sign in করা যাবে।</p>
 
@@ -1422,7 +1480,6 @@ function App() {
                 <div className="sectionrow" key={s}>
                   <div>
                     <b>{s}</b>
-
                     <p>
                       {arr[0]?.word || 'Awaiting uploads'} —{' '}
                       {arr.at(-1)?.word || '—'} · {arr.length} words
@@ -1508,7 +1565,6 @@ function App() {
 
             <div className="drillprogress">
               <b>Sections fully mastered</b>
-
               <strong>
                 {sections.length ? sections.filter(s => {
                   const a = allCards.filter(
@@ -1580,153 +1636,217 @@ function App() {
 
         {page === 'study' && (
           <div className="studywrap">
-            <div className="studyhead">
-              <button className="light" onClick={() => navigate('books')}>
-                <ArrowLeft size={16} /> Sections
-              </button>
-
-              <b>{book} · {section}</b>
-              <span>{deck.length ? index + 1 : 0}/{deck.length}</span>
-            </div>
-
-            <div className="bar">
-              <i style={{
-                width: (deck.length ? (index + 1) / deck.length * 100 : 0) + '%'
-              }} />
-            </div>
-
-            {shuffle && <span className="tag">SHUFFLED ORDER</span>}
-
-            {current ? (
+            {!completed ? (
               <>
-                <div
-                  className={'flashcard ' + (flipped ? 'flipped' : '')}
-                  onTouchStart={e => {
-                    touchStart.current = e.touches[0].clientX;
-                  }}
-                  onTouchEnd={e => {
-                    if (touchStart.current == null) return;
+                <div className="studyhead">
+                  <button className="light" onClick={() => navigate(practiceReturnPage || 'books')}>
+                    <ArrowLeft size={16} /> Sections
+                  </button>
 
-                    const dx = e.changedTouches[0].clientX - touchStart.current;
-
-                    if (Math.abs(dx) > 65) {
-                      dx < 0 ? next() : prev();
-                    }
-
-                    touchStart.current = null;
-                  }}
-                  onClick={() => setFlipped(v => !v)}
-                >
-                  {!flipped ? (
-                    <>
-                      <span className="eyebrow">FRONT OF CARD</span>
-                      <h2>{current.word}</h2>
-                      <small>Tap card to flip · Swipe to navigate</small>
-                    </>
-                  ) : (
-                    <>
-                      <span className="eyebrow">BACK OF CARD</span>
-
-                      {current.back_image_url ? (
-                        <img
-                          className="backimg"
-                          src={current.back_image_url}
-                          alt={`${current.word} flashcard back`}
-                        />
-                      ) : (
-                        <div className="samplemeaning">
-                          <h3>{current.word}</h3>
-                          <p>
-                            {current.meaning || 'Your uploaded back-side image will appear here.'}
-                          </p>
-                          {current.example && <i>{current.example}</i>}
-                        </div>
-                      )}
-
-                      <small>Tap card to return</small>
-                    </>
-                  )}
+                  <b>{book} · {section}</b>
+                  <span>{deck.length ? index + 1 : 0}/{deck.length}</span>
                 </div>
 
-                {!flipped && (
-                  <div className="listen-row">
-                    <button
-                      type="button"
-                      className="listen"
-                      onClick={e => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        speak();
-                      }}
-                    >
-                      <Volume2 /> Listen Pronunciation
-                    </button>
+                <div className="bar">
+                  <i style={{
+                    width: (deck.length ? (index + 1) / deck.length * 100 : 0) + '%'
+                  }} />
+                </div>
 
-                    <small>American pronunciation preferred</small>
+                {shuffle && <span className="tag">SHUFFLED ORDER</span>}
+                {isReviewingMissed && <span className="tag review-tag">REVIEWING MISSED WORDS</span>}
+
+                {current ? (
+                  <>
+                    <div
+                      className={'flashcard ' + (flipped ? 'flipped' : '')}
+                      onTouchStart={e => {
+                        touchStart.current = e.touches[0].clientX;
+                      }}
+                      onTouchEnd={e => {
+                        if (touchStart.current == null) return;
+
+                        const dx = e.changedTouches[0].clientX - touchStart.current;
+
+                        if (Math.abs(dx) > 65) {
+                          dx < 0 ? next() : prev();
+                        }
+
+                        touchStart.current = null;
+                      }}
+                      onClick={() => setFlipped(v => !v)}
+                    >
+                      {!flipped ? (
+                        <>
+                          <span className="eyebrow">FRONT OF CARD</span>
+                          <h2>{current.word}</h2>
+                          <small>Tap card to flip · Swipe to navigate</small>
+                        </>
+                      ) : (
+                        <>
+                          <span className="eyebrow">BACK OF CARD</span>
+
+                          {current.back_image_url ? (
+                            <img
+                              className="backimg"
+                              src={current.back_image_url}
+                              alt={`${current.word} flashcard back`}
+                            />
+                          ) : (
+                            <div className="samplemeaning">
+                              <h3>{current.word}</h3>
+                              <p>
+                                {current.meaning || 'Your uploaded back-side image will appear here.'}
+                              </p>
+                              {current.example && <i>{current.example}</i>}
+                            </div>
+                          )}
+
+                          <small>Tap card to return</small>
+                        </>
+                      )}
+                    </div>
+
+                    {!flipped && (
+                      <div className="listen-row">
+                        <button
+                          type="button"
+                          className="listen"
+                          onClick={e => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            speak();
+                          }}
+                        >
+                          <Volume2 /> Listen Pronunciation
+                        </button>
+
+                        <small>American pronunciation preferred</small>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flashcard">
+                    <h2>No cards in this section</h2>
                   </div>
                 )}
+
+                <div className="cardactions">
+                  <button
+                    className="amber"
+                    disabled={!current}
+                    onClick={() => mark('again')}
+                  >
+                    <RotateCcw /> Study Again
+                  </button>
+
+                  <button
+                    className="light"
+                    disabled={!current || index === 0}
+                    onClick={prev}
+                  >
+                    <ChevronLeft /> Previous
+                  </button>
+
+                  <button
+                    className="light"
+                    disabled={!current}
+                    onClick={next}
+                  >
+                    {index >= deck.length - 1 ? 'Finish' : 'Next'}
+                    <ChevronRight />
+                  </button>
+
+                  <button
+                    className="green"
+                    disabled={!current}
+                    onClick={() => mark('mastered')}
+                  >
+                    <Check /> Learned
+                  </button>
+                </div>
+
+                <div className="center">
+                  <button
+                    className="link"
+                    onClick={() => current && toggleBookmark(current.id)}
+                  >
+                    <Bookmark size={16} />
+                    {isBookmarked(current?.id) ? ' Bookmarked' : ' Bookmark'}
+                  </button>
+
+                  <button
+                    className="link"
+                    onClick={shuffleCurrentDeck}
+                    disabled={!current}
+                  >
+                    <Shuffle size={16} /> Shuffle this section
+                  </button>
+                </div>
               </>
             ) : (
-              <div className="flashcard">
-                <h2>No cards in this section</h2>
+              <div className="completion-card">
+                <div className="completion-icon">
+                  <CheckCircle2 size={48} />
+                </div>
+
+                <span className="eyebrow">PRACTICE COMPLETED</span>
+                <h2>{isReviewingMissed ? 'Review Completed!' : 'Great Work!'}</h2>
+                <p className="completion-subtitle">
+                  You have completed <b>{originalDeck.length}</b> words in this practice session.
+                </p>
+
+                <div className="completion-stats">
+                  <div className="completion-stat learned-stat">
+                    <Check size={21} />
+                    <strong>{completionCounts.learned}</strong>
+                    <span>Learned</span>
+                  </div>
+
+                  <div className="completion-stat again-stat">
+                    <RotateCcw size={21} />
+                    <strong>{completionCounts.again}</strong>
+                    <span>Study Again</span>
+                  </div>
+
+                  <div className="completion-stat skipped-stat">
+                    <ChevronRight size={21} />
+                    <strong>{completionCounts.skipped}</strong>
+                    <span>Skipped</span>
+                  </div>
+                </div>
+
+                <div className="completion-review">
+                  <div>
+                    <BookOpenCheck size={20} />
+                    <div>
+                      <b>Review missed words</b>
+                      <small>
+                        {missedCards.length} words need another look
+                      </small>
+                    </div>
+                  </div>
+
+                  <button
+                    className="primary"
+                    onClick={reviewMissedWords}
+                    disabled={!missedCards.length}
+                  >
+                    Review Now
+                  </button>
+                </div>
+
+                <div className="completion-actions">
+                  <button className="green" onClick={restartPractice}>
+                    <RotateCcw size={17} /> Restart Practice
+                  </button>
+
+                  <button className="light" onClick={backToSections}>
+                    <ArrowLeft size={17} /> Back to Sections
+                  </button>
+                </div>
               </div>
             )}
-
-            <div className="cardactions">
-              <button
-                className="amber"
-                disabled={!current}
-                onClick={() => mark('again')}
-              >
-                <RotateCcw /> Study Again
-              </button>
-
-              <button
-                className="light"
-                disabled={!current || index === 0}
-                onClick={prev}
-              >
-                <ChevronLeft /> Previous
-              </button>
-
-              <button
-                className="light"
-                disabled={!current || index >= deck.length - 1}
-                onClick={next}
-              >
-                Next <ChevronRight />
-              </button>
-
-              <button
-                className="green"
-                disabled={!current}
-                onClick={() => mark('mastered')}
-              >
-                <Check /> Learned
-              </button>
-            </div>
-
-            <div className="center">
-              <button
-                className="link"
-                onClick={() => current && toggleBookmark(current.id)}
-              >
-                <Bookmark size={16} />
-                {isBookmarked(current?.id) ? ' Bookmarked' : ' Bookmark'}
-              </button>
-
-              <button
-                className="link"
-                onClick={() => {
-                  setDeck(d => [...d].sort(() => Math.random() - 0.5));
-                  setIndex(0);
-                  setFlipped(false);
-                  setShuffle(true);
-                }}
-              >
-                <Shuffle size={16} /> Shuffle this section
-              </button>
-            </div>
           </div>
         )}
 
@@ -2021,7 +2141,7 @@ function App() {
                 ))}
               </div>
             </>}
-
+            
             {!managedSections.length && (
               <p className="empty-note">
                 এই Book-এ এখনো কোনো Section নেই।
@@ -2079,7 +2199,6 @@ function App() {
                   {ocrItems.map((item, i) => (
                     <div key={item.id}>
                       <img src={item.preview} alt={`Image ${i + 1}`} />
-
                       <small>Image {i + 1} · Detected word</small>
 
                       <input
