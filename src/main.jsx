@@ -1735,8 +1735,8 @@ function App() {
             <h3>Custom Practice Sections</h3>
 
             <p>
-              Bookmarked words দিয়ে নিজের মতো Practice Section তৈরি কর।
-              প্রতিটি Section-এ ১০, ১৫ অথবা ২৫টি শব্দ নিতে পারবি।
+              Bookmarked words দিয়ে নিজের মতো Practice Section তৈরি করুন।
+              প্রতিটি Section-এ ১০, ১৫ অথবা ২৫টি শব্দ নেয়া যাবে।
               শেষের দিকে কম শব্দ থাকলেও সেগুলো দিয়ে Section তৈরি হবে।
             </p>
 
