@@ -101,6 +101,7 @@ header {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 27px;
+  gap: 12px;
 }
 
 header h1 {
@@ -125,6 +126,8 @@ header h1 {
   font-weight: 800;
   letter-spacing: .6px;
 }
+
+.mobile-admin-login { display: none; }
 
 .welcome {
   background: linear-gradient(115deg, #244f92, #397ed7);
@@ -685,8 +688,102 @@ textarea { resize: vertical; }
   place-items: center;
 }
 
+/* Custom Practice */
+.custom-create-form {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr auto;
+  align-items: end;
+  gap: 12px;
+  padding: 18px;
+  margin: 18px 0 22px;
+  border: 1px solid #e5ebf5;
+  border-radius: 12px;
+  background: #f9fbff;
+}
+
+.custom-create-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #536075;
+  font-size: 13px;
+  font-weight: 700;
+  min-width: 0;
+}
+
+.custom-create-form input,
+.custom-create-form select {
+  min-width: 0;
+  height: 43px;
+}
+
+.custom-create-form button {
+  min-height: 43px;
+  white-space: nowrap;
+}
+
+.custom-available {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: #edf3ff;
+  color: #326fca;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.custom-available strong {
+  font: 800 20px Manrope;
+}
+
+.custom-help {
+  grid-column: 1 / -1;
+  color: #9a6a20;
+  font-size: 11px;
+}
+
 .custom-section {
   margin-top: 14px;
+  padding: 17px;
+}
+
+.custom-section-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.custom-section-info b {
+  overflow-wrap: anywhere;
+}
+
+.custom-section-info small {
+  color: #8b95a7;
+  font-size: 11px;
+}
+
+.custom-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.custom-section-actions button {
+  white-space: nowrap;
+}
+
+.custom-word-row {
+  padding: 12px 0;
+}
+
+.custom-word-row span {
+  overflow-wrap: anywhere;
 }
 
 .nested-panel {
@@ -727,6 +824,11 @@ textarea { resize: vertical; }
   line-height: 1.9;
 }
 
+.site-footer > div:first-child {
+  color: #2866bf;
+  font-weight: 700;
+}
+
 @media(max-width: 900px) {
   .sidebar {
     width: 195px;
@@ -740,6 +842,14 @@ textarea { resize: vertical; }
 
   .stats { grid-template-columns: repeat(2, 1fr); }
   .twocol { grid-template-columns: 1fr; }
+
+  .custom-create-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .custom-create-form button {
+    grid-column: 1 / -1;
+  }
 }
 
 @media(max-width: 600px) {
@@ -757,20 +867,22 @@ textarea { resize: vertical; }
   }
 
   .sidebar .logo, .sidebottom { display: none; }
-.mobile-admin-login {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 0;
-  border-radius: 9px;
-  padding: 9px 11px;
-  background: #eaf1ff;
-  color: #2866bf;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
+
+  .mobile-admin-login {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 9px;
+    padding: 9px 11px;
+    background: #eaf1ff;
+    color: #2866bf;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
   .sidebar > button {
     padding: 8px 5px;
     flex-direction: column;
@@ -789,6 +901,10 @@ textarea { resize: vertical; }
     padding: 22px 15px 90px;
   }
 
+  header {
+    flex-wrap: wrap;
+  }
+
   header h1 { font-size: 22px; }
 
   .welcome {
@@ -798,10 +914,16 @@ textarea { resize: vertical; }
   }
 
   .welcome h2 { font-size: 19px; }
+
   .stats { gap: 9px; }
   .stat { padding: 15px; }
   .stat b { font-size: 23px; }
-  .breakdown { flex-direction: column; gap: 25px; }
+
+  .breakdown {
+    flex-direction: column;
+    gap: 25px;
+  }
+
   .sectionrow { flex-wrap: wrap; }
   .sectionrow > div { flex-basis: 100%; }
 
@@ -811,6 +933,7 @@ textarea { resize: vertical; }
   }
 
   .flashcard h2 { font-size: 33px; }
+
   .cardactions { gap: 6px; }
 
   .cardactions button {
@@ -824,7 +947,35 @@ textarea { resize: vertical; }
   }
 
   .previewgrid { grid-template-columns: repeat(3, 1fr); }
+
   .loginbox { padding: 25px; }
+
   .bookrow { flex-wrap: wrap; }
   .studyhead { flex-wrap: wrap; }
+
+  .custom-create-form {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+
+  .custom-create-form button {
+    grid-column: auto;
+    width: 100%;
+  }
+
+  .custom-section-actions {
+    width: 100%;
+  }
+
+  .custom-section-actions button {
+    flex: 1;
+  }
+
+  .custom-word-row {
+    flex-wrap: nowrap;
+  }
+
+  .custom-word-row button {
+    flex-shrink: 0;
+  }
 }
