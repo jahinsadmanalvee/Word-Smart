@@ -1465,7 +1465,7 @@ function App() {
               ))}
             </div>
 
-            <h3>{book} Sections</h3>
+            <h3>All the sections of {book} Sections</h3>
 
             {(sections.length ? sections : ['Section 1']).map(s => {
               const arr = allCards.filter(
