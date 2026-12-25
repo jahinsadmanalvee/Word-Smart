@@ -1,4 +1,3 @@
-
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
@@ -40,10 +39,12 @@ function pickWord(text) {
   const cleaned = (text || '').replace(/[\r\n]+/g, ' ').replace(/[^A-Za-z'\-\s]/g, ' ');
   const tokens = cleaned.split(/\s+/).map(x => x.trim())
     .filter(x => /^[A-Za-z][A-Za-z'-]{1,30}$/.test(x));
+
   const ignored = new Set([
     'english', 'word', 'smart', 'meaning', 'example', 'synonym',
     'antonym', 'noun', 'verb', 'adjective', 'adverb', 'pronunciation'
   ]);
+
   return tokens.find(x => !ignored.has(x.toLowerCase())) || tokens[0] || '';
 }
 
@@ -55,6 +56,7 @@ let availableVoices = [];
 
 function populateVoices() {
   if (!('speechSynthesis' in window)) return;
+
   try {
     availableVoices = window.speechSynthesis.getVoices() || [];
   } catch {
@@ -77,6 +79,7 @@ async function compressImage(file) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
+
   const ctx = canvas.getContext('2d', { alpha: false });
 
   if (!ctx) {
@@ -91,9 +94,11 @@ async function compressImage(file) {
     new Promise(resolve => canvas.toBlob(resolve, type, quality));
 
   let blob = await toBlob('image/webp', 0.78);
+
   if (!blob || blob.type !== 'image/webp') {
     blob = await toBlob('image/jpeg', 0.82);
   }
+
   if (!blob) throw new Error('ছবি কমপ্রেস করা যায়নি।');
 
   const baseName = file.name.replace(/\.[^.]+$/, '') || 'flashcard';
@@ -107,11 +112,14 @@ async function compressImage(file) {
 
 function getStoragePath(imageUrl) {
   if (!imageUrl) return null;
+
   try {
     const pathname = new URL(imageUrl).pathname;
     const marker = '/flashcard-backs/';
     const position = pathname.indexOf(marker);
+
     if (position === -1) return null;
+
     return decodeURIComponent(pathname.slice(position + marker.length));
   } catch {
     return null;
@@ -131,6 +139,10 @@ function App() {
   const [bookmarks, setBookmarks] = useState(() => readStore(BOOKMARK_KEY, []));
   const [again, setAgain] = useState([]);
   const [custom, setCustom] = useState(() => readStore(CUSTOM_KEY, []));
+
+  // Custom Practice creation settings
+  const [customName, setCustomName] = useState('');
+  const [customWordCount, setCustomWordCount] = useState('25');
 
   const [index, setIndex] = useState(0);
   const [deck, setDeck] = useState([]);
@@ -159,8 +171,18 @@ function App() {
   const isAdmin = profile?.role === 'admin';
   const current = deck[index] || null;
 
+  // ID number বা string যেভাবেই আসুক, একই ID হিসেবে গণ্য হবে।
+  function sameId(a, b) {
+    return a != null && b != null && String(a) === String(b);
+  }
+
+  function isBookmarked(id) {
+    return id != null && bookmarks.some(x => sameId(x, id));
+  }
+
   function navigate(nextPage) {
     if (nextPage === page) return;
+
     window.history.pushState({ wordSmartPage: nextPage }, '');
     setPageState(nextPage);
     setShowLogin(false);
@@ -172,7 +194,9 @@ function App() {
       setPageState(state?.wordSmartPage || 'home');
       setShowLogin(false);
     };
+
     window.addEventListener('popstate', handlePopState);
+
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
@@ -202,7 +226,11 @@ function App() {
 
       if (!progressError) {
         const map = {};
-        (p || []).forEach(x => { map[x.card_id] = x.status; });
+
+        (p || []).forEach(x => {
+          map[x.card_id] = x.status;
+        });
+
         setProgress(map);
         setAgain((p || []).filter(x => x.status === 'again').map(x => x.card_id));
       }
@@ -212,18 +240,25 @@ function App() {
         .select('card_id')
         .eq('user_id', activeSession.user.id);
 
-      if (!bookmarkError) setBookmarks((b || []).map(x => x.card_id));
+      if (!bookmarkError) {
+        setBookmarks((b || []).map(x => x.card_id));
+      }
 
       const { data: cs, error: customError } = await supabase
         .from('custom_sections')
         .select('id,name,custom_section_cards(card_id,position)')
+        .eq('user_id', activeSession.user.id)
         .order('created_at');
 
       if (!customError) setCustom(cs || []);
     } else {
       const localProgress = readStore(PROGRESS_KEY, {});
+
       setProgress(localProgress);
-      setAgain(Object.keys(localProgress).filter(id => localProgress[id] === 'again'));
+      setAgain(
+        Object.keys(localProgress).filter(id => localProgress[id] === 'again')
+      );
+
       setBookmarks(readStore(BOOKMARK_KEY, []));
       setCustom(readStore(CUSTOM_KEY, []));
     }
@@ -238,7 +273,9 @@ function App() {
       if (mounted) setSession(data.session);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
     });
 
@@ -260,6 +297,7 @@ function App() {
           .maybeSingle();
 
         if (!mounted) return;
+
         setProfile(p || { role: 'user' });
       } else {
         setProfile(null);
@@ -268,7 +306,9 @@ function App() {
       if (mounted) await loadData(session);
     })();
 
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+    };
   }, [session]);
 
   useEffect(() => {
@@ -284,12 +324,16 @@ function App() {
   }, [custom, session]);
 
   const allCards = cards;
+
   const mastered = Object.values(progress).filter(x => x === 'mastered').length;
   const againCount = again.length;
   const unseen = Math.max(0, allCards.length - mastered - againCount);
   const pct = allCards.length ? Math.round(mastered / allCards.length * 100) : 0;
 
-  const availableBooks = useMemo(() => ['Word Smart 1', 'Word Smart 2'], []);
+  const availableBooks = useMemo(
+    () => ['Word Smart 1', 'Word Smart 2'],
+    []
+  );
 
   const managedSections = useMemo(
     () => [...new Set(
@@ -311,6 +355,7 @@ function App() {
       if (manageSection !== '') setManageSection('');
       return;
     }
+
     if (!managedSections.includes(manageSection)) {
       setManageSection(managedSections[0]);
     }
@@ -322,7 +367,7 @@ function App() {
     setManagedFiles({});
   }, [manageBook, manageSection]);
 
-  // FIX: Custom Practice-এর ID নয়, আসল Section Name দেখাবে।
+  // Custom Practice-এর ID নয়, আসল Section Name দেখাবে।
   function startStudy(b = book, s = section, mode = 'normal') {
     setBook(b);
 
@@ -330,11 +375,11 @@ function App() {
     let d = allCards.filter(c => c.book === b && c.section === s);
 
     if (mode === 'again') {
-      d = allCards.filter(c => again.includes(c.id));
+      d = allCards.filter(c => again.some(id => sameId(id, c.id)));
     }
 
     if (mode === 'custom') {
-      const customSection = custom.find(x => String(x.id) === String(s));
+      const customSection = custom.find(x => sameId(x.id, s));
 
       displaySection = customSection?.name || 'Custom Practice';
 
@@ -343,13 +388,18 @@ function App() {
         .sort((a, b) => (a.position || 0) - (b.position || 0))
         .map(x => x.card_id);
 
-      d = ids.map(id => allCards.find(c => String(c.id) === String(id))).filter(Boolean);
+      d = ids
+        .map(id => allCards.find(c => sameId(c.id, id)))
+        .filter(Boolean);
     }
 
     setSection(displaySection);
 
     const shouldShuffle = mode === 'shuffle';
-    if (shouldShuffle) d = [...d].sort(() => Math.random() - 0.5);
+
+    if (shouldShuffle) {
+      d = [...d].sort(() => Math.random() - 0.5);
+    }
 
     setShuffle(shouldShuffle);
     setDeck(d);
@@ -370,9 +420,11 @@ function App() {
 
   function speak() {
     const word = String(current?.word || '').trim();
+
     if (!word) return;
 
     const synth = window.speechSynthesis;
+
     if (!synth || typeof window.SpeechSynthesisUtterance === 'undefined') {
       setMessage('এই ব্রাউজারে Text-to-Speech পাওয়া যাচ্ছে না।');
       return;
@@ -380,9 +432,12 @@ function App() {
 
     try {
       synth.cancel();
+
       if (!availableVoices.length) populateVoices();
 
-      const voices = availableVoices.length ? availableVoices : synth.getVoices() || [];
+      const voices = availableVoices.length
+        ? availableVoices
+        : synth.getVoices() || [];
 
       const voice =
         voices.find(v => (v.lang || '').toLowerCase() === 'en-us') ||
@@ -392,6 +447,7 @@ function App() {
         voices.find(v => (v.lang || '').toLowerCase().startsWith('en'));
 
       const utterance = new window.SpeechSynthesisUtterance(word.toLowerCase());
+
       if (voice) utterance.voice = voice;
 
       utterance.lang = voice?.lang || 'en-US';
@@ -399,8 +455,11 @@ function App() {
       utterance.pitch = 1;
 
       utterance.onstart = () => setMessage('');
+
       utterance.onerror = event => {
-        setMessage(`ভয়েস চালানো যায়নি (${event.error || 'unknown'}). ফোনের Text-to-Speech voice পরীক্ষা কর।`);
+        setMessage(
+          `ভয়েস চালানো যায়নি (${event.error || 'unknown'}). ফোনের Text-to-Speech voice পরীক্ষা কর।`
+        );
       };
 
       synth.resume();
@@ -423,12 +482,14 @@ function App() {
     };
 
     const updated = [item, ...readHistory()].slice(0, 500);
+
     saveStore(HISTORY_KEY, updated);
     setHistory(updated);
   }
 
   async function mark(status) {
     if (!current) return;
+
     saveHistory(current, status);
 
     if (supabase && session && !String(current.id).startsWith('demo')) {
@@ -437,54 +498,85 @@ function App() {
         card_id: current.id,
         status,
         updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id,card_id' });
+      }, {
+        onConflict: 'user_id,card_id'
+      });
 
       if (error) setMessage(error.message);
     }
 
-    setProgress(p => ({ ...p, [current.id]: status }));
+    setProgress(p => ({
+      ...p,
+      [current.id]: status
+    }));
+
     setAgain(a => status === 'again'
-      ? [...new Set([...a, current.id])]
-      : a.filter(x => x !== current.id)
+      ? [...new Map([...a, current.id].map(id => [String(id), id])).values()]
+      : a.filter(x => !sameId(x, current.id))
     );
+
     next();
   }
 
+  // FIX: Number ID এবং String ID-এর mismatch হবে না।
+  // Duplicate bookmark থাকলে সেটিকে Error হিসেবে দেখানো হবে না।
   async function toggleBookmark(id) {
-    if (!id) return;
+    if (id == null) return;
 
-    const exists = bookmarks.includes(id);
+    const exists = isBookmarked(id);
 
     if (exists) {
-      setBookmarks(b => b.filter(x => x !== id));
+      setBookmarks(b => b.filter(x => !sameId(x, id)));
 
       if (supabase && session) {
         const { error } = await supabase.from('bookmarks')
           .delete()
           .eq('user_id', session.user.id)
           .eq('card_id', id);
-        if (error) setMessage(error.message);
+
+        if (error) {
+          setMessage('Bookmark সরানো যায়নি: ' + error.message);
+          await loadData(session);
+        }
       }
     } else {
-      setBookmarks(b => [...b, id]);
+      setBookmarks(b => {
+        if (b.some(x => sameId(x, id))) return b;
+        return [...b, id];
+      });
 
       if (supabase && session) {
         const { error } = await supabase.from('bookmarks')
-          .insert({ user_id: session.user.id, card_id: id });
-        if (error) setMessage(error.message);
+          .insert({
+            user_id: session.user.id,
+            card_id: id
+          });
+
+        // PostgreSQL duplicate key error (23505) হলে
+        // Bookmark আগেই আছে—এটিকে সফল হিসেবেই ধরা হবে।
+        if (error && error.code !== '23505') {
+          setMessage('Bookmark করা যায়নি: ' + error.message);
+          await loadData(session);
+        }
       }
     }
   }
 
   async function login(e) {
     e.preventDefault();
+
     if (!supabase) {
       setMessage('Supabase configuration পাওয়া যায়নি।');
       return;
     }
 
     setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
+
     setMessage(error?.message || '');
     setBusy(false);
 
@@ -497,6 +589,7 @@ function App() {
 
   async function logout() {
     if (!supabase) return;
+
     await supabase.auth.signOut();
     setShowLogin(false);
     setPageState('home');
@@ -504,6 +597,7 @@ function App() {
 
   async function readImages(files) {
     const selected = Array.from(files || []);
+
     if (!selected.length) return;
 
     if (selected.length > 25) {
@@ -519,6 +613,7 @@ function App() {
 
     try {
       worker = await createWorker('eng');
+
       const results = [];
 
       for (let i = 0; i < selected.length; i++) {
@@ -549,22 +644,32 @@ function App() {
   }
 
   function changeWord(id, value) {
-    setOcrItems(a => a.map(x => x.id === id ? { ...x, word: value } : x));
+    setOcrItems(a => a.map(x => x.id === id ? {
+      ...x,
+      word: value
+    } : x));
   }
 
   function removeImage(id) {
     setOcrItems(a => {
       const removed = a.find(x => x.id === id);
+
       if (removed) URL.revokeObjectURL(removed.preview);
+
       return a.filter(x => x.id !== id);
     });
   }
 
   async function addBatch(e) {
     e.preventDefault();
+
     if (!isAdmin || !supabase) return;
 
-    if (!ocrItems.length || ocrItems.length > 25 || ocrItems.some(x => !x.word.trim())) {
+    if (
+      !ocrItems.length ||
+      ocrItems.length > 25 ||
+      ocrItems.some(x => !x.word.trim())
+    ) {
       setMessage('প্রতিটি ছবির জন্য শনাক্ত শব্দটি নিশ্চিত কর।');
       return;
     }
@@ -573,6 +678,7 @@ function App() {
 
     for (const item of ocrItems) {
       const f = item.file;
+
       const path = `${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
       const up = await supabase.storage.from('flashcard-backs').upload(path, f, {
@@ -604,24 +710,36 @@ function App() {
     }
 
     setMessage(`${ocrItems.length}টি Flashcard আপলোড হয়েছে।`);
+
     ocrItems.forEach(x => URL.revokeObjectURL(x.preview));
+
     setOcrItems([]);
     setOcrStatus('');
+
     await loadData(session);
+
     setBusy(false);
   }
 
   function changeManagedWord(id, value) {
-    setManagedEdits(current => ({ ...current, [id]: value }));
+    setManagedEdits(current => ({
+      ...current,
+      [id]: value
+    }));
   }
 
   function changeManagedFile(id, file) {
-    setManagedFiles(current => ({ ...current, [id]: file || null }));
+    setManagedFiles(current => ({
+      ...current,
+      [id]: file || null
+    }));
   }
 
   async function removeUnusedStorageImage(imageUrl) {
     if (!imageUrl || !supabase) return;
+
     const path = getStoragePath(imageUrl);
+
     if (!path) return;
 
     const { data, error } = await supabase.from('flashcards')
@@ -659,6 +777,7 @@ function App() {
     try {
       if (newFile) {
         const compressed = await compressImage(newFile);
+
         uploadedPath = `${crypto.randomUUID()}-${compressed.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 
         const uploadResult = await supabase.storage.from('flashcard-backs')
@@ -677,7 +796,10 @@ function App() {
       }
 
       const { error } = await supabase.from('flashcards')
-        .update({ word: newWord, back_image_url: newImageUrl })
+        .update({
+          word: newWord,
+          back_image_url: newImageUrl
+        })
         .eq('id', card.id);
 
       if (error) throw error;
@@ -699,11 +821,13 @@ function App() {
       });
 
       await loadData(session);
+
       setMessage(`"${newWord}" আপডেট হয়েছে।`);
     } catch (error) {
       if (uploadedPath) {
         await supabase.storage.from('flashcard-backs').remove([uploadedPath]);
       }
+
       setMessage(error?.message || 'Flashcard আপডেট করা যায়নি।');
     } finally {
       setBusy(false);
@@ -714,13 +838,18 @@ function App() {
     if (!isAdmin || !supabase || busy || !manageSection) return;
 
     const newName = renameValue.trim();
+
     if (!newName) {
       setMessage('নতুন Section-এর নাম লিখ।');
       return;
     }
+
     if (newName === manageSection) return;
 
-    const collision = allCards.some(c => c.book === manageBook && c.section === newName);
+    const collision = allCards.some(
+      c => c.book === manageBook && c.section === newName
+    );
+
     if (collision) {
       setMessage('এই Book-এ একই নামে আরেকটি Section আছে।');
       return;
@@ -729,6 +858,7 @@ function App() {
     if (!window.confirm(`"${manageSection}"-এর নাম "${newName}" করতে চাস?`)) return;
 
     setBusy(true);
+
     const { error } = await supabase.from('flashcards')
       .update({ section: newName })
       .eq('book', manageBook)
@@ -742,6 +872,7 @@ function App() {
       setRenameValue(newName);
       setMessage('Section-এর নাম পরিবর্তন হয়েছে।');
     }
+
     setBusy(false);
   }
 
@@ -753,7 +884,10 @@ function App() {
       return;
     }
 
-    const collision = allCards.some(c => c.book === moveBook && c.section === manageSection);
+    const collision = allCards.some(
+      c => c.book === moveBook && c.section === manageSection
+    );
+
     if (collision) {
       setMessage(`"${moveBook}"-এ "${manageSection}" নামে Section আগে থেকেই আছে।`);
       return;
@@ -762,6 +896,7 @@ function App() {
     if (!window.confirm(`"${manageSection}"-এর সব Flashcard "${moveBook}"-এ সরাতে চাস?`)) return;
 
     setBusy(true);
+
     const { error } = await supabase.from('flashcards')
       .update({ book: moveBook })
       .eq('book', manageBook)
@@ -771,18 +906,24 @@ function App() {
       setMessage(error.message);
     } else {
       const movedSection = manageSection;
+
       await loadData(session);
+
       setManageBook(moveBook);
       setManageSection(movedSection);
       setMessage(`Section "${moveBook}"-এ Move হয়েছে।`);
     }
+
     setBusy(false);
   }
 
   async function deleteManagedSection() {
     if (!isAdmin || !supabase || busy || !manageSection) return;
 
-    const sectionCards = allCards.filter(c => c.book === manageBook && c.section === manageSection);
+    const sectionCards = allCards.filter(
+      c => c.book === manageBook && c.section === manageSection
+    );
+
     if (!sectionCards.length) {
       setMessage('এই Section-এ কোনো Flashcard নেই।');
       return;
@@ -792,6 +933,7 @@ function App() {
       `"${manageBook}" → "${manageSection}" মুছে ফেলতে চাস?\n\n` +
       `${sectionCards.length}টি Flashcard Delete হবে। Undo করা যাবে না।`
     );
+
     if (!confirmed) return;
 
     setBusy(true);
@@ -811,81 +953,164 @@ function App() {
 
     if (!deletedRows || deletedRows.length !== sectionCards.length) {
       await loadData(session);
-      setMessage('Supabase সব Flashcard Delete হয়েছে বলে নিশ্চিত করেনি। ছবিগুলো নিরাপত্তার জন্য রাখা হয়েছে।');
+
+      setMessage(
+        'Supabase সব Flashcard Delete হয়েছে বলে নিশ্চিত করেনি। ছবিগুলো নিরাপত্তার জন্য রাখা হয়েছে।'
+      );
+
       setBusy(false);
       return;
     }
 
-    const imageUrls = [...new Set(deletedRows.map(c => c.back_image_url).filter(Boolean))];
-    for (const imageUrl of imageUrls) await removeUnusedStorageImage(imageUrl);
+    const imageUrls = [
+      ...new Set(deletedRows.map(c => c.back_image_url).filter(Boolean))
+    ];
+
+    for (const imageUrl of imageUrls) {
+      await removeUnusedStorageImage(imageUrl);
+    }
 
     setManagedEdits({});
     setManagedFiles({});
     setManageSection('');
     setRenameValue('');
+
     await loadData(session);
+
     setMessage(`${deletedRows.length}টি Flashcard-সহ Section Delete হয়েছে।`);
+
     setBusy(false);
   }
 
-  async function createCustom() {
-    const assigned = custom.flatMap(s =>
-      (s.custom_section_cards || []).map(x => x.card_id)
-    );
-    const available = bookmarks.filter(id => !assigned.includes(id));
+  // Custom Practice:
+  // 10, 15 অথবা 25 শব্দ বেছে নেওয়া যাবে।
+  // অবশিষ্ট শব্দ কম থাকলে সবগুলো দিয়েই Section তৈরি হবে।
+  async function createCustom(e) {
+    e?.preventDefault();
 
-    if (!available.length) {
-      setMessage('আগে কিছু শব্দ Bookmark কর।');
+    const name = customName.trim();
+    const count = Number(customWordCount);
+
+    if (!name) {
+      setMessage('Custom Section-এর একটি নাম লিখ।');
       return;
     }
+
+    if (![10, 15, 25].includes(count)) {
+      setMessage('১০, ১৫ অথবা ২৫ শব্দের একটি অপশন নির্বাচন কর।');
+      return;
+    }
+
     if (custom.length >= 66) {
       setMessage('সর্বোচ্চ ৬৬টি Custom Section তৈরি করা যাবে।');
       return;
     }
 
-    const ids = available.slice(0, 25);
-    const name = `Custom Section ${custom.length + 1}`;
+    // সব Custom Section-এ আগে থেকে থাকা শব্দের ID।
+    const assignedIds = new Set(
+      custom.flatMap(s =>
+        (s.custom_section_cards || []).map(x => String(x.card_id))
+      )
+    );
+
+    // Duplicate Bookmark ও Number/String mismatch এড়ানো।
+    const uniqueBookmarks = [
+      ...new Map(
+        bookmarks
+          .filter(id => id != null)
+          .map(id => [String(id), id])
+      ).values()
+    ];
+
+    // আগে কোনো Custom Section-এ রাখা হয়নি এমন Bookmark।
+    const available = uniqueBookmarks.filter(
+      id => !assignedIds.has(String(id))
+    );
+
+    if (!available.length) {
+      setMessage('নতুন Custom Section তৈরির মতো কোনো Available Bookmark নেই।');
+      return;
+    }
+
+    // অবশিষ্ট শব্দ নির্বাচিত সংখ্যার চেয়ে কম হলে সবগুলো নেওয়া হবে।
+    const ids = available.slice(0, count);
 
     if (supabase && session) {
+      setBusy(true);
+      setMessage('');
+
       const { data, error } = await supabase.from('custom_sections')
-        .insert({ user_id: session.user.id, name })
-        .select().single();
+        .insert({
+          user_id: session.user.id,
+          name
+        })
+        .select()
+        .single();
 
       if (error) {
         setMessage(error.message);
+        setBusy(false);
         return;
       }
 
       const { error: insertError } = await supabase.from('custom_section_cards')
-        .insert(ids.map((card_id, position) => ({
-          section_id: data.id, card_id, position
-        })));
+        .insert(
+          ids.map((card_id, position) => ({
+            section_id: data.id,
+            card_id,
+            position
+          }))
+        );
 
       if (insertError) {
-        setMessage(insertError.message);
+        // শব্দ যোগ করতে ব্যর্থ হলে খালি Section রেখে দেওয়া হবে না।
+        await supabase.from('custom_sections')
+          .delete()
+          .eq('id', data.id)
+          .eq('user_id', session.user.id);
+
+        setMessage('Section তৈরি হয়েছে, কিন্তু শব্দ যোগ করা যায়নি: ' + insertError.message);
+        setBusy(false);
         return;
       }
+
       await loadData(session);
+
+      setCustomName('');
+      setMessage(`"${name}" তৈরি হয়েছে। ${ids.length}টি শব্দ যোগ হয়েছে।`);
+
+      setBusy(false);
     } else {
       const localSection = {
         id: `local-${Date.now()}`,
         name,
-        custom_section_cards: ids.map((card_id, position) => ({ card_id, position }))
+        custom_section_cards: ids.map((card_id, position) => ({
+          card_id,
+          position
+        }))
       };
+
       setCustom(c => [...c, localSection]);
+      setCustomName('');
+
+      setMessage(`"${name}" তৈরি হয়েছে। ${ids.length}টি শব্দ যোগ হয়েছে।`);
     }
   }
 
   async function removeCustomCard(sectionId, cardId) {
     if (String(sectionId).startsWith('local-')) {
-      setCustom(c => c.map(s => s.id === sectionId ? {
+      setCustom(c => c.map(s => sameId(s.id, sectionId) ? {
         ...s,
-        custom_section_cards: s.custom_section_cards.filter(x => x.card_id !== cardId)
+        custom_section_cards: (s.custom_section_cards || [])
+          .filter(x => !sameId(x.card_id, cardId))
       } : s));
+
+      setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে।');
       return;
     }
 
     if (!supabase || !session) return;
+
     const { error } = await supabase.from('custom_section_cards')
       .delete()
       .eq('section_id', sectionId)
@@ -895,14 +1120,20 @@ function App() {
       setMessage(error.message);
       return;
     }
+
     await loadData(session);
+
+    setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে।');
   }
 
   async function deleteCustomSection(sectionId) {
-    if (!window.confirm('এই Custom Section মুছে ফেলবি? Bookmark করা শব্দগুলো Bookmark-এই থাকবে।')) return;
+    if (!window.confirm('এই Custom Section মুছে ফেলবি? Bookmark করা শব্দগুলো Bookmark-এই থাকবে।')) {
+      return;
+    }
 
     if (String(sectionId).startsWith('local-')) {
-      setCustom(c => c.filter(s => s.id !== sectionId));
+      setCustom(c => c.filter(s => !sameId(s.id, sectionId)));
+      setMessage('Custom Section মুছে ফেলা হয়েছে। Bookmark অক্ষত আছে।');
       return;
     }
 
@@ -926,37 +1157,74 @@ function App() {
       setMessage(error.message);
       return;
     }
+
     await loadData(session);
+
+    setMessage('Custom Section মুছে ফেলা হয়েছে। Bookmark করা শব্দগুলো অক্ষত আছে।');
   }
 
   const sections = useMemo(
-    () => [...new Set(allCards.filter(c => c.book === book).map(c => c.section))],
+    () => [...new Set(
+      allCards
+        .filter(c => c.book === book)
+        .map(c => c.section)
+    )],
     [allCards, book]
   );
+
+  // Available Bookmark count
+  const assignedBookmarkIds = new Set(
+    custom.flatMap(s =>
+      (s.custom_section_cards || []).map(x => String(x.card_id))
+    )
+  );
+
+  const availableBookmarkCount = [
+    ...new Set(
+      bookmarks
+        .filter(id => id != null)
+        .map(id => String(id))
+    )
+  ].filter(id => !assignedBookmarkIds.has(id)).length;
 
   return (
     <div className="app">
       <aside className="sidebar">
         <div className="logo">WORD <b>SMART</b></div>
 
-        <button onClick={() => navigate('home')} className={page === 'home' ? 'selected' : ''}>
+        <button
+          onClick={() => navigate('home')}
+          className={page === 'home' ? 'selected' : ''}
+        >
           <Home />Dashboard
         </button>
 
-        <button onClick={() => navigate('books')} className={page === 'books' ? 'selected' : ''}>
+        <button
+          onClick={() => navigate('books')}
+          className={page === 'books' ? 'selected' : ''}
+        >
           <BookOpen />My Books
         </button>
 
-        <button onClick={() => navigate('analytics')} className={page === 'analytics' ? 'selected' : ''}>
+        <button
+          onClick={() => navigate('analytics')}
+          className={page === 'analytics' ? 'selected' : ''}
+        >
           <BarChart3 />Analytics
         </button>
 
-        <button onClick={() => navigate('custom')} className={page === 'custom' ? 'selected' : ''}>
+        <button
+          onClick={() => navigate('custom')}
+          className={page === 'custom' ? 'selected' : ''}
+        >
           <Star />Custom Practice
         </button>
 
         {isAdmin && (
-          <button onClick={() => navigate('admin')} className={page === 'admin' ? 'selected' : ''}>
+          <button
+            onClick={() => navigate('admin')}
+            className={page === 'admin' ? 'selected' : ''}
+          >
             <Plus />Admin Management
           </button>
         )}
@@ -965,10 +1233,14 @@ function App() {
           {session ? (
             <>
               <small>{session.user.email}</small>
-              <button onClick={logout}><LogOut />Sign out</button>
+              <button onClick={logout}>
+                <LogOut />Sign out
+              </button>
             </>
           ) : (
-            <button onClick={() => setShowLogin(true)}><Lock />Admin sign in</button>
+            <button onClick={() => setShowLogin(true)}>
+              <Lock />Admin sign in
+            </button>
           )}
         </div>
       </aside>
@@ -977,6 +1249,7 @@ function App() {
         <header>
           <div>
             <span className="eyebrow">VOCABULARY LEARNSPACE</span>
+
             <h1>
               {({
                 home: 'Dashboard',
@@ -988,24 +1261,34 @@ function App() {
               })[page]}
             </h1>
           </div>
-          <span className="tag">{isAdmin ? 'ADMIN · LEARNER' : 'LEARNER'}</span>
+
+          <span className="tag">
+            {isAdmin ? 'ADMIN · LEARNER' : 'LEARNER'}
+          </span>
+
           {!session && (
-  <button
-    className="mobile-admin-login"
-    onClick={() => setShowLogin(true)}
-  >
-    <Lock size={14} /> Admin sign in
-  </button>
-)}
+            <button
+              className="mobile-admin-login"
+              onClick={() => setShowLogin(true)}
+            >
+              <Lock size={14} /> Admin sign in
+            </button>
+          )}
         </header>
 
         {showLogin && (
           <div className="login-overlay">
             <div className="loginbox">
-              <button className="login-close" onClick={() => setShowLogin(false)} aria-label="Close">
+              <button
+                className="login-close"
+                onClick={() => setShowLogin(false)}
+                aria-label="Close"
+              >
                 <X size={19} />
               </button>
+
               <div className="logo">WORD <b>SMART</b></div>
+
               <h1>Admin sign in</h1>
               <p>শুধু Admin account দিয়ে Sign in করা যাবে।</p>
 
@@ -1017,6 +1300,7 @@ function App() {
                   onChange={e => setEmail(e.target.value)}
                   required
                 />
+
                 <input
                   type="password"
                   placeholder="Password"
@@ -1024,10 +1308,12 @@ function App() {
                   onChange={e => setPassword(e.target.value)}
                   required
                 />
+
                 <button className="primary" disabled={busy}>
                   {busy ? 'Signing in…' : 'Sign in'}
                 </button>
               </form>
+
               {message && <p>{message}</p>}
             </div>
           </div>
@@ -1045,6 +1331,7 @@ function App() {
               <h2>Keep building your word power</h2>
               <p>Pick up where you left off</p>
             </div>
+
             <button className="primary" onClick={() => startStudy()}>
               Continue studying →
             </button>
@@ -1060,29 +1347,43 @@ function App() {
           <div className="twocol">
             <div className="panel">
               <h3>Your books</h3>
+
               {['Word Smart 1', 'Word Smart 2'].map(b => (
                 <div className="bookrow" key={b}>
                   <div>
                     <b>{b}</b>
                     <p>
                       {allCards.filter(c => c.book === b).length} words ·{' '}
-                      {new Set(allCards.filter(c => c.book === b).map(c => c.section)).size} sections
+                      {new Set(
+                        allCards.filter(c => c.book === b).map(c => c.section)
+                      ).size} sections
                     </p>
                   </div>
+
                   <button onClick={() => {
                     setBook(b);
                     navigate('books');
-                  }}>Open →</button>
+                  }}>
+                    Open →
+                  </button>
                 </div>
               ))}
             </div>
 
             <div className="panel">
               <h3>Quick practice</h3>
-              <button className="wide red" onClick={() => startStudy(book, section, 'again')}>
+
+              <button
+                className="wide red"
+                onClick={() => startStudy(book, section, 'again')}
+              >
                 Study Again ({againCount})
               </button>
-              <button className="wide green" onClick={() => navigate('analytics')}>
+
+              <button
+                className="wide green"
+                onClick={() => navigate('analytics')}
+              >
                 View Analytics
               </button>
             </div>
@@ -1100,32 +1401,53 @@ function App() {
                     setBook(b);
                     setSection('Section 1');
                   }}
-                >{b}</button>
+                >
+                  {b}
+                </button>
               ))}
             </div>
 
             <h3>{book} Sections</h3>
 
             {(sections.length ? sections : ['Section 1']).map(s => {
-              const arr = allCards.filter(c => c.book === book && c.section === s);
-              const done = arr.filter(c => progress[c.id] === 'mastered').length;
+              const arr = allCards.filter(
+                c => c.book === book && c.section === s
+              );
+
+              const done = arr.filter(
+                c => progress[c.id] === 'mastered'
+              ).length;
 
               return (
                 <div className="sectionrow" key={s}>
                   <div>
                     <b>{s}</b>
+
                     <p>
-                      {arr[0]?.word || 'Awaiting uploads'} — {arr.at(-1)?.word || '—'} · {arr.length} words
+                      {arr[0]?.word || 'Awaiting uploads'} —{' '}
+                      {arr.at(-1)?.word || '—'} · {arr.length} words
                     </p>
+
                     <div className="bar">
-                      <i style={{ width: (arr.length ? done / arr.length * 100 : 0) + '%' }} />
+                      <i style={{
+                        width: (arr.length ? done / arr.length * 100 : 0) + '%'
+                      }} />
                     </div>
+
                     <small>
-                      {done}/{arr.length} mastered · {arr.length ? Math.round(done / arr.length * 100) : 0}%
+                      {done}/{arr.length} mastered ·{' '}
+                      {arr.length ? Math.round(done / arr.length * 100) : 0}%
                     </small>
                   </div>
-                  <button onClick={() => startStudy(book, s)}>Study</button>
-                  <button className="light" onClick={() => startStudy(book, s, 'shuffle')}>
+
+                  <button onClick={() => startStudy(book, s)}>
+                    Study
+                  </button>
+
+                  <button
+                    className="light"
+                    onClick={() => startStudy(book, s, 'shuffle')}
+                  >
                     <Shuffle size={16} /> Shuffle
                   </button>
                 </div>
@@ -1151,16 +1473,30 @@ function App() {
               </div>
 
               <div className="legend">
-                <Legend color="#16845b" label="Learned" value={`${mastered} / ${allCards.length} · ${pct}%`} />
+                <Legend
+                  color="#16845b"
+                  label="Learned"
+                  value={`${mastered} / ${allCards.length} · ${pct}%`}
+                />
+
                 <Legend
                   color="#e05252"
                   label="Study again"
-                  value={`${againCount} words · ${allCards.length ? Math.round(againCount / allCards.length * 100) : 0}%`}
+                  value={`${againCount} words · ${
+                    allCards.length
+                      ? Math.round(againCount / allCards.length * 100)
+                      : 0
+                  }%`}
                 />
+
                 <Legend
                   color="#c6c8cf"
                   label="Unseen"
-                  value={`${unseen} words · ${allCards.length ? Math.round(unseen / allCards.length * 100) : 0}%`}
+                  value={`${unseen} words · ${
+                    allCards.length
+                      ? Math.round(unseen / allCards.length * 100)
+                      : 0
+                  }%`}
                 />
               </div>
             </div>
@@ -1172,16 +1508,27 @@ function App() {
 
             <div className="drillprogress">
               <b>Sections fully mastered</b>
+
               <strong>
                 {sections.length ? sections.filter(s => {
-                  const a = allCards.filter(c => c.book === book && c.section === s);
-                  return a.length && a.every(c => progress[c.id] === 'mastered');
+                  const a = allCards.filter(
+                    c => c.book === book && c.section === s
+                  );
+
+                  return a.length && a.every(
+                    c => progress[c.id] === 'mastered'
+                  );
                 }).length : 0}
-                {' '}of {new Set(allCards.map(c => c.book + '|' + c.section)).size}
+                {' '}of {new Set(
+                  allCards.map(c => c.book + '|' + c.section)
+                ).size}
               </strong>
             </div>
 
-            <button className="primary wide" onClick={() => startStudy(book, section, 'again')}>
+            <button
+              className="primary wide"
+              onClick={() => startStudy(book, section, 'again')}
+            >
               Practice {againCount} mistakes
             </button>
           </div>
@@ -1189,17 +1536,25 @@ function App() {
           <div className="twocol">
             <div className="panel">
               <h3>Book-wise progress</h3>
+
               {['Word Smart 1', 'Word Smart 2'].map(b => {
                 const a = allCards.filter(c => c.book === b);
                 const m = a.filter(c => progress[c.id] === 'mastered').length;
+
                 return (
                   <div className="metric" key={b}>
                     <div>
                       <b>{b}</b>
-                      <span>{m}/{a.length} · {a.length ? Math.round(m / a.length * 100) : 0}%</span>
+                      <span>
+                        {m}/{a.length} ·{' '}
+                        {a.length ? Math.round(m / a.length * 100) : 0}%
+                      </span>
                     </div>
+
                     <div className="bar">
-                      <i style={{ width: (a.length ? m / a.length * 100 : 0) + '%' }} />
+                      <i style={{
+                        width: (a.length ? m / a.length * 100 : 0) + '%'
+                      }} />
                     </div>
                   </div>
                 );
@@ -1208,12 +1563,16 @@ function App() {
 
             <div className="panel">
               <h3>Recent practice history</h3>
+
               {history.slice(0, 12).map((h, i) => (
                 <div className="drillprogress" key={`${h.at}-${i}`}>
-                  <span>{h.word} · {h.status === 'mastered' ? 'Learned' : 'Study Again'}</span>
+                  <span>
+                    {h.word} · {h.status === 'mastered' ? 'Learned' : 'Study Again'}
+                  </span>
                   <small>{new Date(h.at).toLocaleString()}</small>
                 </div>
               ))}
+
               {!history.length && <p>No practice history yet.</p>}
             </div>
           </div>
@@ -1225,12 +1584,15 @@ function App() {
               <button className="light" onClick={() => navigate('books')}>
                 <ArrowLeft size={16} /> Sections
               </button>
+
               <b>{book} · {section}</b>
               <span>{deck.length ? index + 1 : 0}/{deck.length}</span>
             </div>
 
             <div className="bar">
-              <i style={{ width: (deck.length ? (index + 1) / deck.length * 100 : 0) + '%' }} />
+              <i style={{
+                width: (deck.length ? (index + 1) / deck.length * 100 : 0) + '%'
+              }} />
             </div>
 
             {shuffle && <span className="tag">SHUFFLED ORDER</span>}
@@ -1239,11 +1601,18 @@ function App() {
               <>
                 <div
                   className={'flashcard ' + (flipped ? 'flipped' : '')}
-                  onTouchStart={e => { touchStart.current = e.touches[0].clientX; }}
+                  onTouchStart={e => {
+                    touchStart.current = e.touches[0].clientX;
+                  }}
                   onTouchEnd={e => {
                     if (touchStart.current == null) return;
+
                     const dx = e.changedTouches[0].clientX - touchStart.current;
-                    if (Math.abs(dx) > 65) dx < 0 ? next() : prev();
+
+                    if (Math.abs(dx) > 65) {
+                      dx < 0 ? next() : prev();
+                    }
+
                     touchStart.current = null;
                   }}
                   onClick={() => setFlipped(v => !v)}
@@ -1257,15 +1626,23 @@ function App() {
                   ) : (
                     <>
                       <span className="eyebrow">BACK OF CARD</span>
+
                       {current.back_image_url ? (
-                        <img className="backimg" src={current.back_image_url} alt={`${current.word} flashcard back`} />
+                        <img
+                          className="backimg"
+                          src={current.back_image_url}
+                          alt={`${current.word} flashcard back`}
+                        />
                       ) : (
                         <div className="samplemeaning">
                           <h3>{current.word}</h3>
-                          <p>{current.meaning || 'Your uploaded back-side image will appear here.'}</p>
+                          <p>
+                            {current.meaning || 'Your uploaded back-side image will appear here.'}
+                          </p>
                           {current.example && <i>{current.example}</i>}
                         </div>
                       )}
+
                       <small>Tap card to return</small>
                     </>
                   )}
@@ -1284,40 +1661,69 @@ function App() {
                     >
                       <Volume2 /> Listen Pronunciation
                     </button>
+
                     <small>American pronunciation preferred</small>
                   </div>
                 )}
               </>
             ) : (
-              <div className="flashcard"><h2>No cards in this section</h2></div>
+              <div className="flashcard">
+                <h2>No cards in this section</h2>
+              </div>
             )}
 
             <div className="cardactions">
-              <button className="amber" disabled={!current} onClick={() => mark('again')}>
+              <button
+                className="amber"
+                disabled={!current}
+                onClick={() => mark('again')}
+              >
                 <RotateCcw /> Study Again
               </button>
-              <button className="light" disabled={!current || index === 0} onClick={prev}>
+
+              <button
+                className="light"
+                disabled={!current || index === 0}
+                onClick={prev}
+              >
                 <ChevronLeft /> Previous
               </button>
-              <button className="light" disabled={!current || index >= deck.length - 1} onClick={next}>
+
+              <button
+                className="light"
+                disabled={!current || index >= deck.length - 1}
+                onClick={next}
+              >
                 Next <ChevronRight />
               </button>
-              <button className="green" disabled={!current} onClick={() => mark('mastered')}>
+
+              <button
+                className="green"
+                disabled={!current}
+                onClick={() => mark('mastered')}
+              >
                 <Check /> Learned
               </button>
             </div>
 
             <div className="center">
-              <button className="link" onClick={() => current && toggleBookmark(current.id)}>
+              <button
+                className="link"
+                onClick={() => current && toggleBookmark(current.id)}
+              >
                 <Bookmark size={16} />
-                {bookmarks.includes(current?.id) ? ' Bookmarked' : ' Bookmark'}
+                {isBookmarked(current?.id) ? ' Bookmarked' : ' Bookmark'}
               </button>
-              <button className="link" onClick={() => {
-                setDeck(d => [...d].sort(() => Math.random() - 0.5));
-                setIndex(0);
-                setFlipped(false);
-                setShuffle(true);
-              }}>
+
+              <button
+                className="link"
+                onClick={() => {
+                  setDeck(d => [...d].sort(() => Math.random() - 0.5));
+                  setIndex(0);
+                  setFlipped(false);
+                  setShuffle(true);
+                }}
+              >
                 <Shuffle size={16} /> Shuffle this section
               </button>
             </div>
@@ -1327,47 +1733,121 @@ function App() {
         {page === 'custom' && (
           <div className="panel">
             <h3>Custom Practice Sections</h3>
+
             <p>
-              Build practice sections from bookmarked words. Up to 25 words per section,
-              maximum 66 sections. Removing a word returns it to available bookmarks.
+              Bookmarked words দিয়ে নিজের মতো Practice Section তৈরি কর।
+              প্রতিটি Section-এ ১০, ১৫ অথবা ২৫টি শব্দ নিতে পারবি।
+              শেষের দিকে কম শব্দ থাকলেও সেগুলো দিয়ে Section তৈরি হবে।
             </p>
 
-            <button className="primary" onClick={createCustom}>
-              Create section from available bookmarks
-            </button>
+            <div className="custom-available">
+              <span>Available Bookmarks</span>
+              <strong>{availableBookmarkCount}</strong>
+            </div>
+
+            <form className="custom-create-form" onSubmit={createCustom}>
+              <label>
+                Custom Section Name
+                <input
+                  type="text"
+                  value={customName}
+                  onChange={e => setCustomName(e.target.value)}
+                  placeholder="যেমন: Difficult Words"
+                  maxLength={60}
+                  required
+                />
+              </label>
+
+              <label>
+                Words per Section
+                <select
+                  value={customWordCount}
+                  onChange={e => setCustomWordCount(e.target.value)}
+                >
+                  <option value="10">10 Words</option>
+                  <option value="15">15 Words</option>
+                  <option value="25">25 Words</option>
+                </select>
+              </label>
+
+              <button
+                className="primary"
+                type="submit"
+                disabled={busy || availableBookmarkCount === 0}
+              >
+                <Plus size={16} />
+                {busy ? 'Creating…' : 'Create Custom Section'}
+              </button>
+
+              {availableBookmarkCount === 0 && (
+                <small className="custom-help">
+                  নতুন Section তৈরির জন্য কোনো Available Bookmark নেই।
+                </small>
+              )}
+            </form>
 
             {custom.map(s => (
               <div className="panel custom-section" key={s.id}>
                 <div className="bookrow">
-                  <b>{s.name} ({(s.custom_section_cards || []).length}/25)</b>
-                  <div>
-                    <button onClick={() => startStudy(book, s.id, 'custom')}>Practice</button>
-                    {' '}
-                    <button className="light" onClick={() => deleteCustomSection(s.id)}>
+                  <div className="custom-section-info">
+                    <b>{s.name}</b>
+                    <small>
+                      {(s.custom_section_cards || []).length} words
+                    </small>
+                  </div>
+
+                  <div className="custom-section-actions">
+                    <button
+                      onClick={() => startStudy(book, s.id, 'custom')}
+                    >
+                      Practice
+                    </button>
+
+                    <button
+                      className="light"
+                      onClick={() => deleteCustomSection(s.id)}
+                    >
                       Delete section
                     </button>
                   </div>
                 </div>
 
-                {(s.custom_section_cards || []).map(link => {
-                  const card = allCards.find(c => c.id === link.card_id);
-                  return (
-                    <div className="bookrow" key={link.card_id}>
-                      <span>{card?.word || link.card_id}</span>
-                      <button className="light" onClick={() => removeCustomCard(s.id, link.card_id)}>
-                        <Trash2 size={14} /> Remove
-                      </button>
-                    </div>
-                  );
-                })}
+                {(s.custom_section_cards || [])
+                  .slice()
+                  .sort((a, b) => (a.position || 0) - (b.position || 0))
+                  .map(link => {
+                    const card = allCards.find(
+                      c => sameId(c.id, link.card_id)
+                    );
+
+                    return (
+                      <div className="bookrow custom-word-row" key={link.card_id}>
+                        <span>{card?.word || link.card_id}</span>
+
+                        <button
+                          className="light"
+                          onClick={() => removeCustomCard(s.id, link.card_id)}
+                        >
+                          <Trash2 size={14} /> Remove
+                        </button>
+                      </div>
+                    );
+                  })}
               </div>
             ))}
+
+            {!custom.length && (
+              <p className="empty-note">
+                এখনো কোনো Custom Section তৈরি করা হয়নি।
+              </p>
+            )}
           </div>
         )}
 
         {page === 'admin' && isAdmin && <>
           <div className="panel">
             <h3>Section & Flashcard Management</h3>
+
             <p>
               Book নির্বাচন করে Section বেছে নে। এরপর Section-এর নাম, Book এবং
               প্রতিটি Flashcard-এর শব্দ ও ছবি পরিবর্তন করতে পারবি।
@@ -1384,7 +1864,9 @@ function App() {
                     setManageSection('');
                   }}
                 >
-                  {availableBooks.map(b => <option key={b} value={b}>{b}</option>)}
+                  {availableBooks.map(b => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </label>
 
@@ -1395,8 +1877,13 @@ function App() {
                   disabled={busy || !managedSections.length}
                   onChange={e => setManageSection(e.target.value)}
                 >
-                  {!managedSections.length && <option value="">No sections available</option>}
-                  {managedSections.map(s => <option key={s} value={s}>{s}</option>)}
+                  {!managedSections.length && (
+                    <option value="">No sections available</option>
+                  )}
+
+                  {managedSections.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -1404,6 +1891,7 @@ function App() {
             {manageSection && <>
               <div className="panel nested-panel">
                 <h3>Rename Section</h3>
+
                 <label>
                   New Section Name
                   <input
@@ -1413,39 +1901,63 @@ function App() {
                     placeholder="Enter new section name"
                   />
                 </label>
+
                 <button
                   className="primary"
                   type="button"
-                  disabled={busy || !renameValue.trim() || renameValue.trim() === manageSection}
+                  disabled={
+                    busy ||
+                    !renameValue.trim() ||
+                    renameValue.trim() === manageSection
+                  }
                   onClick={renameManagedSection}
-                >Rename Section</button>
+                >
+                  Rename Section
+                </button>
               </div>
 
               <div className="panel nested-panel">
                 <h3>Move Section to Another Book</h3>
+
                 <label>
                   Destination Book
-                  <select value={moveBook} disabled={busy} onChange={e => setMoveBook(e.target.value)}>
-                    {availableBooks.filter(b => b !== manageBook).map(b => (
-                      <option key={b} value={b}>{b}</option>
-                    ))}
+                  <select
+                    value={moveBook}
+                    disabled={busy}
+                    onChange={e => setMoveBook(e.target.value)}
+                  >
+                    {availableBooks
+                      .filter(b => b !== manageBook)
+                      .map(b => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
                   </select>
                 </label>
+
                 <button
                   type="button"
                   className="primary"
                   disabled={busy || !moveBook || moveBook === manageBook}
                   onClick={moveManagedSection}
-                >Move Entire Section</button>
+                >
+                  Move Entire Section
+                </button>
               </div>
 
               <div className="panel nested-panel">
                 <h3>Delete Entire Section</h3>
+
                 <p>
                   এই Section-এর সব Flashcard Delete হবে। অন্য Section-এ ব্যবহৃত
                   ছবি Delete করা হবে না।
                 </p>
-                <button type="button" className="amber" disabled={busy} onClick={deleteManagedSection}>
+
+                <button
+                  type="button"
+                  className="amber"
+                  disabled={busy}
+                  onClick={deleteManagedSection}
+                >
                   <Trash2 size={16} /> Delete Section
                 </button>
               </div>
@@ -1467,7 +1979,9 @@ function App() {
                         alt={`${card.word} back`}
                         className="managed-image"
                       />
-                    ) : <p>No image uploaded for this card.</p>}
+                    ) : (
+                      <p>No image uploaded for this card.</p>
+                    )}
 
                     <label>
                       Word
@@ -1484,9 +1998,15 @@ function App() {
                         type="file"
                         accept="image/*"
                         disabled={busy}
-                        onChange={e => changeManagedFile(card.id, e.target.files?.[0] || null)}
+                        onChange={e => changeManagedFile(
+                          card.id,
+                          e.target.files?.[0] || null
+                        )}
                       />
-                      {managedFiles[card.id] && <small>Selected: {managedFiles[card.id].name}</small>}
+
+                      {managedFiles[card.id] && (
+                        <small>Selected: {managedFiles[card.id].name}</small>
+                      )}
                     </label>
 
                     <button
@@ -1494,17 +2014,24 @@ function App() {
                       className="primary"
                       disabled={busy}
                       onClick={() => saveManagedCard(card)}
-                    >{busy ? 'Saving…' : 'Save Flashcard'}</button>
+                    >
+                      {busy ? 'Saving…' : 'Save Flashcard'}
+                    </button>
                   </div>
                 ))}
               </div>
             </>}
 
-            {!managedSections.length && <p className="empty-note">এই Book-এ এখনো কোনো Section নেই।</p>}
+            {!managedSections.length && (
+              <p className="empty-note">
+                এই Book-এ এখনো কোনো Section নেই।
+              </p>
+            )}
           </div>
 
           <div className="panel admin-upload">
             <h3>Bulk upload · Up to 25 cards</h3>
+
             <p>
               শুধু Back-side image আপলোড কর। OCR ছবির লেখা থেকে শব্দ বের করবে।
               Save করার আগে শনাক্ত শব্দগুলো মিলিয়ে নে।
@@ -1513,7 +2040,10 @@ function App() {
             <form onSubmit={addBatch} className="uploadform">
               <label>
                 Book
-                <select value={targetBook} onChange={e => setTargetBook(e.target.value)}>
+                <select
+                  value={targetBook}
+                  onChange={e => setTargetBook(e.target.value)}
+                >
                   <option>Word Smart 1</option>
                   <option>Word Smart 2</option>
                 </select>
@@ -1521,7 +2051,10 @@ function App() {
 
               <label>
                 Section
-                <input value={targetSection} onChange={e => setTargetSection(e.target.value)} />
+                <input
+                  value={targetSection}
+                  onChange={e => setTargetSection(e.target.value)}
+                />
               </label>
 
               <label>
@@ -1533,7 +2066,10 @@ function App() {
                   disabled={busy}
                   onChange={e => readImages(e.target.files)}
                 />
-                <small>{ocrItems.length} images selected · Maximum 25</small>
+
+                <small>
+                  {ocrItems.length} images selected · Maximum 25
+                </small>
               </label>
 
               {ocrStatus && <p>{ocrStatus}</p>}
@@ -1543,13 +2079,20 @@ function App() {
                   {ocrItems.map((item, i) => (
                     <div key={item.id}>
                       <img src={item.preview} alt={`Image ${i + 1}`} />
+
                       <small>Image {i + 1} · Detected word</small>
+
                       <input
                         value={item.word}
                         onChange={e => changeWord(item.id, e.target.value)}
                         placeholder="OCR could not detect; type it here"
                       />
-                      <button type="button" className="light" onClick={() => removeImage(item.id)}>
+
+                      <button
+                        type="button"
+                        className="light"
+                        onClick={() => removeImage(item.id)}
+                      >
                         <Trash2 size={14} /> Remove
                       </button>
                     </div>
@@ -1557,8 +2100,12 @@ function App() {
                 </div>
               )}
 
-              <button className="primary" disabled={busy || !ocrItems.length}>
-                <Upload /> {busy ? 'Processing…' : 'Save batch'}
+              <button
+                className="primary"
+                disabled={busy || !ocrItems.length}
+              >
+                <Upload />
+                {busy ? 'Processing…' : 'Save batch'}
               </button>
             </form>
           </div>
