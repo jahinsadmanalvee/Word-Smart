@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'word-smart-v2';
+const CACHE_NAME = 'word-smart-v3';
 
 const BASE_URL = new URL('./', self.registration.scope);
 
