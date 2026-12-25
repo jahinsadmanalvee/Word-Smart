@@ -17,14 +17,14 @@
 
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-    <link rel="apple-touch-icon" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
   </head>
 
   <body>
     <div id="root"></div>
 
     <button id="installAppButton" type="button" aria-label="Install Word Smart">
-      <span>↓</span> Install App
+      <span aria-hidden="true">↓</span> Install App
     </button>
 
     <style>
@@ -110,8 +110,13 @@
         updateInstallButton();
       });
 
-      window.matchMedia('(display-mode: standalone)')
-        .addEventListener?.('change', updateInstallButton);
+      const displayModeQuery = window.matchMedia('(display-mode: standalone)');
+
+      if (displayModeQuery.addEventListener) {
+        displayModeQuery.addEventListener('change', updateInstallButton);
+      } else if (displayModeQuery.addListener) {
+        displayModeQuery.addListener(updateInstallButton);
+      }
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
@@ -124,6 +129,7 @@
       }
     </script>
 
-    <script type="module" src="/Word-Smart/src/main.jsx"></script>
+    <!-- Vite handles the /Word-Smart/ base path during production build -->
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
