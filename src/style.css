@@ -1,3 +1,4 @@
+
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
 
 :root {
@@ -198,9 +199,7 @@ header h1 {
   color: #c03939;
 }
 
-.red:hover {
-  background: #fbdada;
-}
+.red:hover { background: #fbdada; }
 
 .stats {
   display: grid;
@@ -259,9 +258,7 @@ header h1 {
   border-bottom: 1px solid #edf0f4;
 }
 
-.bookrow:last-child, .sectionrow:last-child {
-  border-bottom: 0;
-}
+.bookrow:last-child, .sectionrow:last-child { border-bottom: 0; }
 
 .bookrow p, .sectionrow p {
   margin: 5px 0;
@@ -411,7 +408,6 @@ header h1 {
 }
 
 .legendrow b, .legendrow small { display: block; }
-
 .legendrow b { font-size: 13px; }
 
 .legendrow small {
@@ -758,9 +754,7 @@ textarea { resize: vertical; }
   min-width: 0;
 }
 
-.custom-section-info b {
-  overflow-wrap: anywhere;
-}
+.custom-section-info b { overflow-wrap: anywhere; }
 
 .custom-section-info small {
   color: #8b95a7;
@@ -774,25 +768,12 @@ textarea { resize: vertical; }
   flex-wrap: wrap;
 }
 
-.custom-section-actions button {
-  white-space: nowrap;
-}
+.custom-section-actions button { white-space: nowrap; }
+.custom-word-row { padding: 12px 0; }
+.custom-word-row span { overflow-wrap: anywhere; }
 
-.custom-word-row {
-  padding: 12px 0;
-}
-
-.custom-word-row span {
-  overflow-wrap: anywhere;
-}
-
-.nested-panel {
-  margin-top: 18px;
-}
-
-.managed-card-list {
-  margin-top: 22px;
-}
+.nested-panel { margin-top: 18px; }
+.managed-card-list { margin-top: 22px; }
 
 .managed-card {
   margin-top: 14px;
@@ -810,8 +791,149 @@ textarea { resize: vertical; }
 }
 
 .empty-note { margin-top: 16px; }
-
 .admin-upload { margin-top: 18px; }
+
+/* Practice Completion Screen */
+.completion-card {
+  background: #fff;
+  border: 1px solid #e7ecf3;
+  border-radius: 20px;
+  padding: 38px;
+  margin: 25px auto;
+  text-align: center;
+  box-shadow: 0 12px 35px #263c5b0b;
+}
+
+.completion-icon {
+  width: 82px;
+  height: 82px;
+  margin: 0 auto 20px;
+  border-radius: 50%;
+  background: #e8f7ef;
+  color: #16845b;
+  display: grid;
+  place-items: center;
+}
+
+.completion-card > .eyebrow {
+  display: block;
+  color: #16845b;
+}
+
+.completion-card h2 {
+  margin: 10px 0;
+  font: 800 29px Manrope;
+  color: #202d42;
+}
+
+.completion-subtitle {
+  margin: 0 auto;
+  color: #8791a0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.completion-subtitle b { color: #34445c; }
+
+.completion-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 13px;
+  margin: 32px 0;
+}
+
+.completion-stat {
+  min-width: 0;
+  padding: 20px 10px;
+  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.completion-stat strong {
+  font: 800 30px Manrope;
+  line-height: 1.2;
+}
+
+.completion-stat span {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.learned-stat {
+  color: #16845b;
+  background: #eaf7f0;
+}
+
+.again-stat {
+  color: #bd7b18;
+  background: #fff5e5;
+}
+
+.skipped-stat {
+  color: #6e7b90;
+  background: #f0f2f6;
+}
+
+.completion-review {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  padding: 17px;
+  border: 1px solid #e7ecf3;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.completion-review > div {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: #3978d6;
+  min-width: 0;
+}
+
+.completion-review b,
+.completion-review small {
+  display: block;
+}
+
+.completion-review b {
+  color: #34445c;
+  font-size: 13px;
+}
+
+.completion-review small {
+  color: #929baa;
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.completion-review button {
+  flex-shrink: 0;
+}
+
+.completion-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+.completion-actions button {
+  min-height: 43px;
+}
+
+.review-tag {
+  display: inline-flex;
+  margin-left: 8px;
+  background: #fff2dc;
+  color: #a96a0d;
+}
 
 /* Footer */
 .site-footer {
@@ -847,9 +969,7 @@ textarea { resize: vertical; }
     grid-template-columns: 1fr 1fr;
   }
 
-  .custom-create-form button {
-    grid-column: 1 / -1;
-  }
+  .custom-create-form button { grid-column: 1 / -1; }
 }
 
 @media(max-width: 600px) {
@@ -901,10 +1021,7 @@ textarea { resize: vertical; }
     padding: 22px 15px 90px;
   }
 
-  header {
-    flex-wrap: wrap;
-  }
-
+  header { flex-wrap: wrap; }
   header h1 { font-size: 22px; }
 
   .welcome {
@@ -914,7 +1031,6 @@ textarea { resize: vertical; }
   }
 
   .welcome h2 { font-size: 19px; }
-
   .stats { gap: 9px; }
   .stat { padding: 15px; }
   .stat b { font-size: 23px; }
@@ -933,7 +1049,6 @@ textarea { resize: vertical; }
   }
 
   .flashcard h2 { font-size: 33px; }
-
   .cardactions { gap: 6px; }
 
   .cardactions button {
@@ -947,9 +1062,7 @@ textarea { resize: vertical; }
   }
 
   .previewgrid { grid-template-columns: repeat(3, 1fr); }
-
   .loginbox { padding: 25px; }
-
   .bookrow { flex-wrap: wrap; }
   .studyhead { flex-wrap: wrap; }
 
@@ -963,19 +1076,43 @@ textarea { resize: vertical; }
     width: 100%;
   }
 
-  .custom-section-actions {
-    width: 100%;
+  .custom-section-actions { width: 100%; }
+
+  .custom-section-actions button { flex: 1; }
+
+  .custom-word-row { flex-wrap: nowrap; }
+  .custom-word-row button { flex-shrink: 0; }
+
+  .completion-card {
+    padding: 25px 16px;
+    margin: 18px auto;
   }
 
-  .custom-section-actions button {
-    flex: 1;
+  .completion-card h2 { font-size: 24px; }
+
+  .completion-stats {
+    gap: 7px;
+    margin: 24px 0;
   }
 
-  .custom-word-row {
-    flex-wrap: nowrap;
+  .completion-stat {
+    padding: 15px 5px;
+    gap: 7px;
   }
 
-  .custom-word-row button {
-    flex-shrink: 0;
+  .completion-stat strong { font-size: 25px; }
+  .completion-stat span { font-size: 10px; }
+
+  .completion-review {
+    align-items: flex-start;
+    flex-direction: column;
   }
+
+  .completion-review button { width: 100%; }
+
+  .completion-actions {
+    flex-direction: column;
+  }
+
+  .completion-actions button { width: 100%; }
 }
