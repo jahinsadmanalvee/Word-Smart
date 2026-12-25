@@ -1,1 +1,129 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#172554"/><title>Word Smart Mastery</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <meta name="theme-color" content="#172554" />
+    <meta name="description" content="Word Smart - Learn and practice all vocabulary from Word Smart 1 and Word Smart 2." />
+
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Word Smart" />
+
+    <title>Word Smart</title>
+
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  </head>
+
+  <body>
+    <div id="root"></div>
+
+    <button id="installAppButton" type="button" aria-label="Install Word Smart">
+      <span>↓</span> Install App
+    </button>
+
+    <style>
+      #installAppButton {
+        position: fixed;
+        right: 18px;
+        bottom: 85px;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 19px;
+        border: none;
+        border-radius: 30px;
+        background: #172554;
+        color: #fff;
+        font-family: Arial, sans-serif;
+        font-size: 14px;
+        font-weight: 700;
+        box-shadow: 0 5px 18px rgba(0,0,0,.2);
+        cursor: pointer;
+      }
+
+      #installAppButton span {
+        font-size: 19px;
+        font-weight: 800;
+      }
+
+      #installAppButton:active {
+        transform: scale(.96);
+      }
+
+      #installAppButton[hidden] {
+        display: none;
+      }
+    </style>
+
+    <script>
+      let deferredInstallPrompt = null;
+
+      const installButton = document.getElementById('installAppButton');
+
+      function isAppInstalled() {
+        return window.matchMedia('(display-mode: standalone)').matches ||
+          window.navigator.standalone === true;
+      }
+
+      function updateInstallButton() {
+        installButton.hidden = isAppInstalled();
+      }
+
+      updateInstallButton();
+
+      window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        deferredInstallPrompt = event;
+        updateInstallButton();
+      });
+
+      installButton.addEventListener('click', async () => {
+        if (isAppInstalled()) {
+          updateInstallButton();
+          return;
+        }
+
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+
+          await deferredInstallPrompt.userChoice;
+
+          deferredInstallPrompt = null;
+          updateInstallButton();
+          return;
+        }
+
+        alert(
+          'Word Smart ইনস্টল করতে ব্রাউজারের মেনু খুলে "Install App" অথবা "Add to Home Screen" নির্বাচন করুন। iPhone-এ Safari-এর Share মেনু থেকে "Add to Home Screen" নির্বাচন করুন।'
+        );
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        updateInstallButton();
+      });
+
+      window.matchMedia('(display-mode: standalone)')
+        .addEventListener?.('change', updateInstallButton);
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js', {
+            scope: './'
+          }).catch((error) => {
+            console.error('Service Worker registration failed:', error);
+          });
+        });
+      }
+    </script>
+
+    <script type="module" src="/Word-Smart/src/main.jsx"></script>
+  </body>
+</html>
