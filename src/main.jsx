@@ -989,6 +989,14 @@ function App() {
             </h1>
           </div>
           <span className="tag">{isAdmin ? 'ADMIN · LEARNER' : 'LEARNER'}</span>
+          {!session && (
+  <button
+    className="mobile-admin-login"
+    onClick={() => setShowLogin(true)}
+  >
+    <Lock size={14} /> Admin sign in
+  </button>
+)}
         </header>
 
         {showLogin && (
