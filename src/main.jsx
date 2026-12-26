@@ -129,6 +129,8 @@ function getStoragePath(imageUrl) {
 
 function App() {
   const [session, setSession] = useState(null);
+  // Do not write public learner data until the correct storage source has loaded.
+  const [storageReady, setStorageReady] = useState(false);
   const [profile, setProfile] = useState(null);
   const [page, setPageState] = useState('home');
   const [showLogin, setShowLogin] = useState(false);
@@ -446,17 +448,27 @@ function App() {
   }
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setStorageReady(true);
+      return;
+    }
 
     let mounted = true;
 
     supabase.auth.getSession().then(({ data }) => {
-      if (mounted) setSession(data.session);
+      if (mounted) {
+        setStorageReady(false);
+        setSession(data.session);
+      }
     });
 
     const {
       data: { subscription }
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      // Lock public LocalStorage writes immediately during account switching.
+      // This prevents the previous account's in-memory data from overwriting
+      // the learner's saved data before loadData() finishes loading the next mode.
+      setStorageReady(false);
       setSession(nextSession);
     });
 
@@ -483,7 +495,10 @@ function App() {
         setProfile(null);
       }
 
-      if (mounted) await loadData(session);
+      if (mounted) {
+        await loadData(session);
+        if (mounted) setStorageReady(true);
+      }
     })();
 
     return () => {
@@ -492,16 +507,16 @@ function App() {
   }, [session]);
 
   useEffect(() => {
-    if (!session) saveStore(PROGRESS_KEY, progress);
-  }, [progress, session]);
+    if (storageReady && !session) saveStore(PROGRESS_KEY, progress);
+  }, [progress, session, storageReady]);
 
   useEffect(() => {
-    if (!session) saveStore(BOOKMARK_KEY, bookmarks);
-  }, [bookmarks, session]);
+    if (storageReady && !session) saveStore(BOOKMARK_KEY, bookmarks);
+  }, [bookmarks, session, storageReady]);
 
   useEffect(() => {
-    if (!session) saveStore(CUSTOM_KEY, custom);
-  }, [custom, session]);
+    if (storageReady && !session) saveStore(CUSTOM_KEY, custom);
+  }, [custom, session, storageReady]);
 
   const allCards = cards;
 
