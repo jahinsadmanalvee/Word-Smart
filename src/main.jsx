@@ -1421,7 +1421,7 @@ function App() {
           .filter(x => !sameId(x.card_id, cardId))
       } : s));
 
-      setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে');
+      setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি Available Bookmark-এ থাকবে');
       return;
     }
 
@@ -1438,11 +1438,11 @@ function App() {
     }
 
     await loadData(session);
-    setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে');
+    setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি Available Bookmark-এ থাকবে');
   }
 
   async function deleteCustomSection(sectionId) {
-    if (!window.confirm('এই Custom Section মুছে ফেলবি? Bookmark করা শব্দগুলো Bookmark-এই থাকবে.')) {
+    if (!window.confirm('এই Custom Section মুছে ফেলবেন? Bookmark করা শব্দগুলো Bookmark-এই থাকবে')) {
       return;
     }
 
