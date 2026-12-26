@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+
+import React, { useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import { createWorker } from 'tesseract.js';
@@ -174,6 +175,11 @@ function App() {
   const [moveBook, setMoveBook] = useState('Word Smart 2');
 
   const touchStart = useRef(null);
+
+  // Scroll restoration references
+  const pendingScrollRestore = useRef(null);
+  const scrollFrame = useRef(null);
+
   const isAdmin = profile?.role === 'admin';
   const current = deck[index] || null;
 
@@ -185,26 +191,170 @@ function App() {
     return id != null && bookmarks.some(x => sameId(x, id));
   }
 
+  // Get current scroll position of the page
+  function getScrollSnapshot() {
+    const mainElement = document.querySelector('.main');
+
+    return {
+      windowY: window.scrollY || window.pageYOffset || 0,
+      mainTop: mainElement?.scrollTop || 0
+    };
+  }
+
+  // Save scroll position into the current browser history entry
+  function saveCurrentScroll() {
+    try {
+      const currentState = window.history.state || {};
+
+      window.history.replaceState({
+        ...currentState,
+        wordSmartPage: currentState.wordSmartPage || page,
+        scrollPosition: getScrollSnapshot()
+      }, '');
+    } catch (error) {
+      console.warn('Scroll position could not be saved:', error);
+    }
+  }
+
+  // Global navigation system
   function navigate(nextPage) {
     if (nextPage === page) return;
 
-    window.history.pushState({ wordSmartPage: nextPage }, '');
+    // Save the page being left
+    saveCurrentScroll();
+
+    // Create a new history entry for the next page
+    const newState = {
+      wordSmartPage: nextPage,
+      scrollPosition: {
+        windowY: 0,
+        mainTop: 0
+      }
+    };
+
+    window.history.pushState(newState, '');
+
+    // New pages start at the top
+    pendingScrollRestore.current = {
+      windowY: 0,
+      mainTop: 0
+    };
+
     setPageState(nextPage);
     setShowLogin(false);
   }
 
+  // Initialize browser history and listen for Back / Forward
   useEffect(() => {
-    const handlePopState = () => {
-      const state = window.history.state;
-      setPageState(state?.wordSmartPage || 'home');
+    const previousRestoration = window.history.scrollRestoration;
+
+    window.history.scrollRestoration = 'manual';
+
+    const initialState = window.history.state || {};
+
+    window.history.replaceState({
+      ...initialState,
+      wordSmartPage: initialState.wordSmartPage || 'home',
+      scrollPosition: initialState.scrollPosition || getScrollSnapshot()
+    }, '');
+
+    const handlePopState = (event) => {
+      const state = event.state || {};
+
+      pendingScrollRestore.current = state.scrollPosition || {
+        windowY: 0,
+        mainTop: 0
+      };
+
+      setPageState(state.wordSmartPage || 'home');
       setShowLogin(false);
     };
 
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.history.scrollRestoration = previousRestoration;
+    };
   }, []);
 
-  // Pagination যুক্ত loadData: সব Flashcard একসঙ্গে লোড করবে
+  // Keep updating the active history entry while the user scrolls.
+  // This also preserves the outgoing page position for Browser Back / Forward.
+  useEffect(() => {
+    let ticking = false;
+
+    const updateScroll = () => {
+      if (ticking) return;
+
+      ticking = true;
+
+      window.requestAnimationFrame(() => {
+        saveCurrentScroll();
+        ticking = false;
+      });
+    };
+
+    const mainElement = document.querySelector('.main');
+
+    window.addEventListener('scroll', updateScroll, { passive: true });
+
+    if (mainElement) {
+      mainElement.addEventListener('scroll', updateScroll, { passive: true });
+    }
+
+    return () => {
+      window.removeEventListener('scroll', updateScroll);
+
+      if (mainElement) {
+        mainElement.removeEventListener('scroll', updateScroll);
+      }
+    };
+  }, [page]);
+
+  // Restore the target page's scroll position after React renders it.
+  useLayoutEffect(() => {
+    const position = pendingScrollRestore.current;
+
+    if (!position) return;
+
+    pendingScrollRestore.current = null;
+
+    if (scrollFrame.current) {
+      cancelAnimationFrame(scrollFrame.current);
+    }
+
+    scrollFrame.current = requestAnimationFrame(() => {
+      window.scrollTo(0, position.windowY || 0);
+
+      const mainElement = document.querySelector('.main');
+
+      if (mainElement) {
+        mainElement.scrollTop = position.mainTop || 0;
+      }
+
+      // A second frame helps when the page content changes height during render.
+      scrollFrame.current = requestAnimationFrame(() => {
+        window.scrollTo(0, position.windowY || 0);
+
+        const updatedMain = document.querySelector('.main');
+
+        if (updatedMain) {
+          updatedMain.scrollTop = position.mainTop || 0;
+        }
+
+        scrollFrame.current = null;
+      });
+    });
+
+    return () => {
+      if (scrollFrame.current) {
+        cancelAnimationFrame(scrollFrame.current);
+        scrollFrame.current = null;
+      }
+    };
+  }, [page]);
+
+  // Pagination: load all Flashcards
   async function loadData(activeSession = session) {
     if (!supabase) {
       setMessage('Supabase configuration পাওয়া যায়নি।');
@@ -395,7 +545,7 @@ function App() {
     setManagedFiles({});
   }, [manageBook, manageSection]);
 
-  // সব ধরনের Practice-এর জন্য একই Completion System
+  // All practice modes use the same Completion System
   function startStudy(b = book, s = section, mode = 'normal') {
     setBook(b);
 
@@ -440,7 +590,7 @@ function App() {
     navigate('study');
   }
 
-  // Next বা Swipe করলে বর্তমান শব্দ Skipped হবে।
+  // Next or Swipe marks the current word as Skipped.
   function next() {
     if (!current || completed) return;
 
@@ -620,7 +770,7 @@ function App() {
   function backToSections() {
     setCompleted(false);
     setFlipped(false);
-    navigate(practiceReturnPage || 'books');
+    window.history.back();
   }
 
   function shuffleCurrentDeck() {
@@ -705,7 +855,7 @@ function App() {
 
     await supabase.auth.signOut();
     setShowLogin(false);
-    setPageState('home');
+    navigate('home');
   }
 
   async function readImages(files) {
@@ -1213,7 +1363,7 @@ function App() {
   }
 
   async function deleteCustomSection(sectionId) {
-    if (!window.confirm('এই Custom Section মুছে ফেলবি? Bookmark করা শব্দগুলো Bookmark-এই থাকবে।')) {
+    if (!window.confirm('এই Custom Section মুছে ফেলবি? Bookmark করা শব্দগুলো Bookmark-এই থাকবে.')) {
       return;
     }
 
@@ -1663,7 +1813,7 @@ function App() {
             {!completed ? (
               <>
                 <div className="studyhead">
-                  <button className="light" onClick={() => navigate(practiceReturnPage || 'books')}>
+                  <button className="light" onClick={() => window.history.back()}>
                     <ArrowLeft size={16} /> Sections
                   </button>
 
