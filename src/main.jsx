@@ -85,7 +85,7 @@ async function compressImage(file) {
 
   if (!ctx) {
     bitmap.close?.();
-    throw new Error('ছবি কমপ্রেস করা যাচ্ছে না।');
+    throw new Error('ছবি কমপ্রেস করা যাচ্ছে না');
   }
 
   ctx.drawImage(bitmap, 0, 0, width, height);
@@ -100,7 +100,7 @@ async function compressImage(file) {
     blob = await toBlob('image/jpeg', 0.82);
   }
 
-  if (!blob) throw new Error('ছবি কমপ্রেস করা যায়নি।');
+  if (!blob) throw new Error('ছবি কমপ্রেস করা যায়নি');
 
   const baseName = file.name.replace(/\.[^.]+$/, '') || 'flashcard';
   const extension = blob.type === 'image/webp' ? 'webp' : 'jpg';
@@ -143,6 +143,8 @@ function App() {
 
   const [customName, setCustomName] = useState('');
   const [customWordCount, setCustomWordCount] = useState('25');
+  const [editingCustomId, setEditingCustomId] = useState(null);
+  const [editingCustomName, setEditingCustomName] = useState('');
 
   const [index, setIndex] = useState(0);
   const [deck, setDeck] = useState([]);
@@ -357,7 +359,7 @@ function App() {
   // Pagination: load all Flashcards
   async function loadData(activeSession = session) {
     if (!supabase) {
-      setMessage('Supabase configuration পাওয়া যায়নি।');
+      setMessage('Supabase configuration পাওয়া যায়নি');
       return;
     }
 
@@ -374,7 +376,7 @@ function App() {
         .range(from, from + pageSize - 1);
 
       if (cardError) {
-        setMessage('Flashcard load করা যায়নি: ' + cardError.message);
+        setMessage('Flashcard load করা যায়নি');
         return;
       }
 
@@ -622,7 +624,7 @@ function App() {
     const synth = window.speechSynthesis;
 
     if (!synth || typeof window.SpeechSynthesisUtterance === 'undefined') {
-      setMessage('এই ব্রাউজারে Text-to-Speech পাওয়া যাচ্ছে না।');
+      setMessage('এই ব্রাউজারে Text-to-Speech পাওয়া যাচ্ছে না');
       return;
     }
 
@@ -654,14 +656,14 @@ function App() {
 
       utterance.onerror = event => {
         setMessage(
-          `ভয়েস চালানো যায়নি (${event.error || 'unknown'}). ফোনের Text-to-Speech voice পরীক্ষা কর।`
+          'ভয়েস চালানো যায়নি; ফোনের Text-to-Speech voice পরীক্ষা করুন'
         );
       };
 
       synth.resume();
       synth.speak(utterance);
     } catch (error) {
-      setMessage('ভয়েস চালানো যায়নি: ' + (error?.message || 'TTS error'));
+      setMessage('ভয়েস চালানো যায়নি; ফোনের Text-to-Speech voice পরীক্ষা করুন');
     }
   }
 
@@ -800,7 +802,7 @@ function App() {
           .eq('card_id', id);
 
         if (error) {
-          setMessage('Bookmark সরানো যায়নি: ' + error.message);
+          setMessage('Bookmark সরানো যায়নি');
           await loadData(session);
         }
       }
@@ -818,7 +820,7 @@ function App() {
           });
 
         if (error && error.code !== '23505') {
-          setMessage('Bookmark করা যায়নি: ' + error.message);
+          setMessage('Bookmark করা যায়নি');
           await loadData(session);
         }
       }
@@ -829,7 +831,7 @@ function App() {
     e.preventDefault();
 
     if (!supabase) {
-      setMessage('Supabase configuration পাওয়া যায়নি।');
+      setMessage('Supabase configuration পাওয়া যায়নি');
       return;
     }
 
@@ -864,7 +866,7 @@ function App() {
     if (!selected.length) return;
 
     if (selected.length > 25) {
-      setMessage('একবারে সর্বোচ্চ ২৫টি ছবি দিতে পারবি।');
+      setMessage('একবারে সর্বোচ্চ ২৫টি ছবি দিতে পারবেন');
       return;
     }
 
@@ -895,7 +897,7 @@ function App() {
         setOcrItems([...results]);
       }
 
-      setOcrStatus('সব ছবির OCR শেষ। শব্দগুলো দেখে Save কর।');
+      setOcrStatus('সব ছবির OCR শেষ; শব্দগুলো দেখে Save করুন');
     } catch (err) {
       setMessage('OCR করা যায়নি: ' + (err?.message || 'Unknown error'));
       setOcrStatus('');
@@ -930,7 +932,7 @@ function App() {
       ocrItems.length > 25 ||
       ocrItems.some(x => !x.word.trim())
     ) {
-      setMessage('প্রতিটি ছবির জন্য শনাক্ত শব্দটি নিশ্চিত কর।');
+      setMessage('প্রতিটি ছবির জন্য শনাক্ত শব্দটি নিশ্চিত করুন');
       return;
     }
 
@@ -1014,12 +1016,12 @@ function App() {
     const newFile = managedFiles[card.id];
 
     if (!newWord) {
-      setMessage('শব্দের ঘর খালি রাখা যাবে না।');
+      setMessage('শব্দের ঘর খালি রাখা যাবে না');
       return;
     }
 
     if (newWord === card.word && !newFile) {
-      setMessage('কোনো পরিবর্তন করা হয়নি।');
+      setMessage('কোনো পরিবর্তন করা হয়নি');
       return;
     }
 
@@ -1094,7 +1096,7 @@ function App() {
     const newName = renameValue.trim();
 
     if (!newName) {
-      setMessage('নতুন Section-এর নাম লিখ।');
+      setMessage('নতুন Section-এর নাম লিখুন');
       return;
     }
 
@@ -1105,7 +1107,7 @@ function App() {
     );
 
     if (collision) {
-      setMessage('এই Book-এ একই নামে আরেকটি Section আছে।');
+      setMessage('এই Book-এ একই নামে আরেকটি Section আছে');
       return;
     }
 
@@ -1124,7 +1126,7 @@ function App() {
       await loadData(session);
       setManageSection(newName);
       setRenameValue(newName);
-      setMessage('Section-এর নাম পরিবর্তন হয়েছে।');
+      setMessage('Section-এর নাম পরিবর্তন হয়েছে');
     }
 
     setBusy(false);
@@ -1177,7 +1179,7 @@ function App() {
     );
 
     if (!sectionCards.length) {
-      setMessage('এই Section-এ কোনো Flashcard নেই।');
+      setMessage('এই Section-এ কোনো Flashcard নেই');
       return;
     }
 
@@ -1226,7 +1228,7 @@ function App() {
     setRenameValue('');
 
     await loadData(session);
-    setMessage(`${deletedRows.length}টি Flashcard-সহ Section Delete হয়েছে।`);
+    setMessage(`${deletedRows.length}টি Flashcard-সহ Section Delete হয়েছে`);
     setBusy(false);
   }
 
@@ -1237,17 +1239,17 @@ function App() {
     const count = Number(customWordCount);
 
     if (!name) {
-      setMessage('Custom Section-এর একটি নাম লিখ।');
+      setMessage('নতুন Custom Section-এর একটি নাম লিখুন');
       return;
     }
 
     if (![10, 15, 25].includes(count)) {
-      setMessage('১০, ১৫ অথবা ২৫ শব্দের একটি অপশন নির্বাচন কর।');
+      setMessage('১০, ১৫ অথবা ২৫ শব্দের একটি অপশন নির্বাচন করুন');
       return;
     }
 
     if (custom.length >= 66) {
-      setMessage('সর্বোচ্চ ৬৬টি Custom Section তৈরি করা যাবে।');
+      setMessage('সর্বোচ্চ ৬৬টি Custom Section তৈরি করা যাবে');
       return;
     }
 
@@ -1270,7 +1272,7 @@ function App() {
     );
 
     if (!available.length) {
-      setMessage('নতুন Custom Section তৈরির মতো কোনো Available Bookmark নেই।');
+      setMessage('নতুন Custom Section তৈরির জন্য কোনো Available Bookmark নেই');
       return;
     }
 
@@ -1309,14 +1311,14 @@ function App() {
           .eq('id', data.id)
           .eq('user_id', session.user.id);
 
-        setMessage('Section তৈরি হয়েছে, কিন্তু শব্দ যোগ করা যায়নি: ' + insertError.message);
+        setMessage('Custom Section তৈরি হয়েছে; কিন্তু শব্দ যোগ করা যায়নি');
         setBusy(false);
         return;
       }
 
       await loadData(session);
       setCustomName('');
-      setMessage(`"${name}" তৈরি হয়েছে। ${ids.length}টি শব্দ যোগ হয়েছে।`);
+      setMessage(`"${name}" তৈরি হয়েছে। ${ids.length}টি শব্দ যোগ হয়েছে`);
       setBusy(false);
     } else {
       const localSection = {
@@ -1330,8 +1332,70 @@ function App() {
 
       setCustom(c => [...c, localSection]);
       setCustomName('');
-      setMessage(`"${name}" তৈরি হয়েছে। ${ids.length}টি শব্দ যোগ হয়েছে।`);
+      setMessage(`"${name}" তৈরি হয়েছে। ${ids.length}টি শব্দ যোগ হয়েছে`);
     }
+  }
+
+  function startRenameCustomSection(section) {
+    setEditingCustomId(section.id);
+    setEditingCustomName(section.name || '');
+    setMessage('');
+  }
+
+  function cancelRenameCustomSection() {
+    setEditingCustomId(null);
+    setEditingCustomName('');
+  }
+
+  async function renameCustomSection(sectionId) {
+    const newName = editingCustomName.trim();
+
+    if (!newName) {
+      setMessage('নতুন Section-এর নাম লিখুন');
+      return;
+    }
+
+    const duplicate = custom.some(section =>
+      !sameId(section.id, sectionId) &&
+      String(section.name || '').trim().toLowerCase() === newName.toLowerCase()
+    );
+
+    if (duplicate) {
+      setMessage('এই নামে আরেকটি Custom Section আছে');
+      return;
+    }
+
+    const currentSection = custom.find(section => sameId(section.id, sectionId));
+    if (!currentSection || currentSection.name === newName) {
+      cancelRenameCustomSection();
+      return;
+    }
+
+    if (String(sectionId).startsWith('local-')) {
+      setCustom(items => items.map(section =>
+        sameId(section.id, sectionId) ? { ...section, name: newName } : section
+      ));
+      setMessage('Section-এর নাম পরিবর্তন হয়েছে');
+      cancelRenameCustomSection();
+      return;
+    }
+
+    if (!supabase || !session) return;
+
+    setBusy(true);
+    const { error } = await supabase.from('custom_sections')
+      .update({ name: newName })
+      .eq('id', sectionId)
+      .eq('user_id', session.user.id);
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      await loadData(session);
+      setMessage('Section-এর নাম পরিবর্তন হয়েছে');
+      cancelRenameCustomSection();
+    }
+    setBusy(false);
   }
 
   async function removeCustomCard(sectionId, cardId) {
@@ -1342,7 +1406,7 @@ function App() {
           .filter(x => !sameId(x.card_id, cardId))
       } : s));
 
-      setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে।');
+      setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে');
       return;
     }
 
@@ -1359,7 +1423,7 @@ function App() {
     }
 
     await loadData(session);
-    setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে।');
+    setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে');
   }
 
   async function deleteCustomSection(sectionId) {
@@ -1369,7 +1433,7 @@ function App() {
 
     if (String(sectionId).startsWith('local-')) {
       setCustom(c => c.filter(s => !sameId(s.id, sectionId)));
-      setMessage('Custom Section মুছে ফেলা হয়েছে। Bookmark অক্ষত আছে।');
+      setMessage('Custom Section মুছে ফেলা হয়েছে');
       return;
     }
 
@@ -1395,7 +1459,7 @@ function App() {
     }
 
     await loadData(session);
-    setMessage('Custom Section মুছে ফেলা হয়েছে। Bookmark করা শব্দগুলো অক্ষত আছে।');
+    setMessage('Custom Section মুছে ফেলা হয়েছে');
   }
 
   const sections = useMemo(
@@ -1499,10 +1563,19 @@ function App() {
             {isAdmin ? 'ADMIN · LEARNER' : 'LEARNER'}
           </span>
 
-          {!session && (
+          {session ? (
+            <button
+              className="mobile-admin-login mobile-admin-logout"
+              onClick={logout}
+              type="button"
+            >
+              <LogOut size={14} /> Sign out
+            </button>
+          ) : (
             <button
               className="mobile-admin-login"
               onClick={() => setShowLogin(true)}
+              type="button"
             >
               <Lock size={14} /> Admin sign in
             </button>
@@ -2083,8 +2156,38 @@ function App() {
             {custom.map(s => (
               <div className="panel custom-section" key={s.id}>
                 <div className="bookrow">
-                  <div className="custom-section-info">
-                    <b>{s.name}</b>
+                  <div className="custom-section-info" style={{ flex: 1, minWidth: 0 }}>
+                    {sameId(editingCustomId, s.id) ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, width: '100%' }}>
+                        <input
+                          type="text"
+                          value={editingCustomName}
+                          onChange={e => setEditingCustomName(e.target.value)}
+                          maxLength={60}
+                          autoFocus
+                          aria-label="Custom Section name"
+                          style={{ flex: '1 1 180px', minWidth: 0 }}
+                        />
+                        <button
+                          type="button"
+                          className="primary"
+                          disabled={busy || !editingCustomName.trim()}
+                          onClick={() => renameCustomSection(s.id)}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          className="light"
+                          disabled={busy}
+                          onClick={cancelRenameCustomSection}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <b>{s.name}</b>
+                    )}
                     <small>
                       {(s.custom_section_cards || []).length} words
                     </small>
@@ -2093,13 +2196,24 @@ function App() {
                   <div className="custom-section-actions">
                     <button
                       onClick={() => startStudy(book, s.id, 'custom')}
+                      disabled={sameId(editingCustomId, s.id)}
                     >
                       Practice
                     </button>
 
                     <button
+                      type="button"
+                      className="light"
+                      onClick={() => startRenameCustomSection(s)}
+                      disabled={busy || sameId(editingCustomId, s.id)}
+                    >
+                      Edit name
+                    </button>
+
+                    <button
                       className="light"
                       onClick={() => deleteCustomSection(s.id)}
+                      disabled={busy}
                     >
                       Delete section
                     </button>
@@ -2132,7 +2246,7 @@ function App() {
 
             {!custom.length && (
               <p className="empty-note">
-                এখনো কোনো Custom Section তৈরি করা হয়নি।
+                এখনো কোনো Custom Section তৈরি করা হয়নি
               </p>
             )}
           </div>
@@ -2318,7 +2432,7 @@ function App() {
 
             {!managedSections.length && (
               <p className="empty-note">
-                এই Book-এ এখনো কোনো Section নেই।
+                এই Book-এ এখনো কোনো Section নেই
               </p>
             )}
           </div>
