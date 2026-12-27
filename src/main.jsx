@@ -147,6 +147,7 @@ function App() {
   const [customWordCount, setCustomWordCount] = useState('25');
   const [editingCustomId, setEditingCustomId] = useState(null);
   const [editingCustomName, setEditingCustomName] = useState('');
+  const [expandedCustomSections, setExpandedCustomSections] = useState([]);
 
   const [index, setIndex] = useState(0);
   const [deck, setDeck] = useState([]);
@@ -1351,6 +1352,14 @@ function App() {
     }
   }
 
+  function toggleCustomSection(sectionId) {
+    setExpandedCustomSections(current =>
+      current.some(id => sameId(id, sectionId))
+        ? current.filter(id => !sameId(id, sectionId))
+        : [...current, sectionId]
+    );
+  }
+
   function startRenameCustomSection(section) {
     setEditingCustomId(section.id);
     setEditingCustomName(section.name || '');
@@ -1421,7 +1430,7 @@ function App() {
           .filter(x => !sameId(x.card_id, cardId))
       } : s));
 
-      setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি Available Bookmark-এ থাকবে');
+      setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে');
       return;
     }
 
@@ -1438,11 +1447,11 @@ function App() {
     }
 
     await loadData(session);
-    setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি Available Bookmark-এ থাকবে');
+    setMessage('শব্দটি Section থেকে সরানো হয়েছে। এটি আবার Available Bookmark-এ থাকবে');
   }
 
   async function deleteCustomSection(sectionId) {
-    if (!window.confirm('এই Custom Section মুছে ফেলবেন? Bookmark করা শব্দগুলো Bookmark-এই থাকবে')) {
+    if (!window.confirm('এই Custom Section মুছে ফেলবি? Bookmark করা শব্দগুলো Bookmark-এই থাকবে.')) {
       return;
     }
 
@@ -2219,6 +2228,15 @@ function App() {
                     <button
                       type="button"
                       className="light"
+                      onClick={() => toggleCustomSection(s.id)}
+                      aria-expanded={expandedCustomSections.some(id => sameId(id, s.id))}
+                    >
+                      {expandedCustomSections.some(id => sameId(id, s.id)) ? 'Hide words' : 'Show words'}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="light"
                       onClick={() => startRenameCustomSection(s)}
                       disabled={busy || sameId(editingCustomId, s.id)}
                     >
@@ -2235,7 +2253,7 @@ function App() {
                   </div>
                 </div>
 
-                {(s.custom_section_cards || [])
+                {expandedCustomSections.some(id => sameId(id, s.id)) && (s.custom_section_cards || [])
                   .slice()
                   .sort((a, b) => (a.position || 0) - (b.position || 0))
                   .map(link => {
